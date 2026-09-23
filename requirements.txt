@@ -1,0 +1,51 @@
+# =========================
+# PyTorch — CPU only
+# =========================
+--extra-index-url https://download.pytorch.org/whl/cpu
+
+torch==2.7.1+cpu
+torchaudio==2.7.1+cpu
+
+
+# =========================
+# Core scientific stack
+# =========================
+numpy
+scipy
+pandas
+scikit-learn
+
+
+# =========================
+# Audio
+# =========================
+soundfile
+librosa
+
+
+# =========================
+# Configs / utilities
+# =========================
+PyYAML
+tqdm
+onnxruntime
+
+
+# =========================
+# Visualization / experiments
+# =========================
+matplotlib
+tensorboard
+
+
+# =========================
+# Jupyter / development
+# =========================
+jupyter
+ipykernel
+
+
+# =========================
+# WeSpeaker
+# =========================
+git+https://github.com/wenet-e2e/wespeaker.git
