@@ -10,11 +10,12 @@ class BaseLineModel:
         self.model = wespeaker.load_model(model_label)
         self.model.set_device(model_device)
 
-    def score_two_speakers(model, path_to_emb_of_sp_a:str, path_to_emb_of_sp_b:str):
-        if model is None or u.is_empty_str(path_to_emb_of_sp_a) or u.is_empty_str(path_to_emb_of_sp_b):
-            return
+    def score_two_speakers(self, path_to_emb_of_sp_a:str, path_to_emb_of_sp_b:str):
+        assert not u.is_empty_str(path_to_emb_of_sp_a)
+        assert not u.is_empty_str(path_to_emb_of_sp_b)
+            
 
-        emb_a = model.extract_embedding(path_to_emb_of_sp_a)
-        emb_b = model.extract_embedding(path_to_emb_of_sp_b)
+        emb_a = self.model.extract_embedding(path_to_emb_of_sp_a)
+        emb_b = self.model.extract_embedding(path_to_emb_of_sp_b)
 
         return F.cosine_similarity(emb_a, emb_b, dim=0).item()
