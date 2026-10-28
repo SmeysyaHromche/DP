@@ -10,13 +10,25 @@ import soundfile as sf
 
 class AudioSamples:
     def __init__(self, data:np.ndarray, sr:int, path:str=''):
+        self.id = -1
         self.path = path
         self.data = data
         self.sr = sr
         self.duration = self.data.shape[0] / self.sr
+        self.pointer = 0
 
     def is_correct_not_empty_sample(self) -> bool:
         return self.data is not None and self.data.size > 0 and self.sr > 0
+
+    def reset_pointer(self) -> None:
+        self.pointer = 0
+
+    def poiner_step(self, step:int) -> bool:
+        new_pointer = self.pointer + step
+        if new_pointer < self.data.shape[0]:
+            self.pointer = new_pointer
+            return True
+        return False
 
     def save(self, path:str='') -> None:
         _path = self.path if u.is_empty_str(path) else path
@@ -83,6 +95,97 @@ class AudioSamples:
             samples.append(audioSamples)
 
         return samples
+
+    def generate_simulation_of_conversaion(speakers: List[AudioSamples], path:str) -> AudioSamples | None:
+        assert path
+        AudioSamples.check_list_of_samples(speakers)
+
+        if not speakers:
+            return None
+        sr = speakers[0].sr
+
+        for id, speaker in enumerate(speakers):
+            speaker.id = id
+            speaker.reset_pointer()
+
+        # (start_sample, audio)
+        timeline = []
+
+        actual_speaker = None
+        successor_speaker = None
+
+        current_time = 0
+
+        while True:
+            available_speakers = [sp for sp in speakers if sp.pointer < len(sp.data)]
+
+            if not available_speakers:
+                break
+
+            if successor_speaker in available_speakers:
+                actual_speaker = successor_speaker
+            else:
+                candidates = [sp for sp in available_speakers if sp is not actual_speaker]
+
+                actual_speaker = random.choice(candidates if candidates else available_speakers)
+
+            candidates = [sp for sp in available_speakers if sp is not actual_speaker]
+            successor_speaker = random.choice(candidates) if candidates else None
+
+            actual_speak_window_duration = int(random.lognormvariate(mu=1.0, sigma=0.85) * sr)
+
+            remaining = len(actual_speaker.data) - actual_speaker.pointer
+
+            window_size = min(max(1, actual_speak_window_duration), remaining)
+
+            start = actual_speaker.pointer
+            end = start + window_size
+
+            fragment = actual_speaker.data[start:end].copy()
+
+            timeline.append((current_time, fragment))
+
+            actual_speaker.pointer = end
+
+            fragment_end = current_time + window_size
+
+            if successor_speaker is not None:
+
+                if random.random() < 0.25:  # overleap with 25 % prob
+
+                    overlap_percent = random.uniform(0.05, 0.25)  # overleap is 5%-25% from current monolog
+
+                    overlap_duration = int(window_size * overlap_percent)
+
+                    #overlap_duration = min(overlap_duration, int(2 * sr))
+
+                    current_time = (fragment_end - overlap_duration)
+
+                else:  # or pause
+                    pause_duration = int(random.gammavariate(alpha=2.0, beta=0.18) * sr)
+
+                    current_time = fragment_end + pause_duration
+
+            else:
+                current_time = fragment_end
+
+        if not timeline:
+            return None
+
+        total_length = max(start + len(fragment)for start, fragment in timeline)
+
+        result = np.zeros(total_length,dtype=np.float32)
+
+        for start, fragment in timeline:
+            end = start + len(fragment)
+            result[start:end] += fragment
+
+        peak = np.max(np.abs(result))
+        if peak > 1.0:
+            result /= peak
+
+        return AudioSamples(data=result, sr=sr, path=path)
+
         
     @staticmethod
     def concatenate_samples(samples:AudioSamples, path:str='') -> AudioSamples:
@@ -127,10 +230,6 @@ class AudioSamples:
             new_data /= peak
 
         return AudioSamples(new_data, new_audio_sr, path)
-
-    @staticmethod
-    def join_to_samples_with_conversation_simulation(samples:List[AudioSamples], path:str='', repeat_shorter:bool=False) -> AudioSamples:
-        AudioSamples.check_list_of_samples(samples)
 
     @staticmethod
     def check_two_samples(audioSamples1:AudioSamples, audioSamples2:AudioSamples) -> None:
