@@ -1,10 +1,11 @@
 from __future__ import annotations
-
-import soundfile as sf
-import numpy as np
-import utils as u
-
 from pathlib import Path
+from typing import List
+import numpy as np
+import random
+import utils as u
+import soundfile as sf
+
 
 
 class AudioSamples:
@@ -12,6 +13,7 @@ class AudioSamples:
         self.path = path
         self.data = data
         self.sr = sr
+        self.duration = self.data.shape[0] / self.sr
 
     def is_correct_not_empty_sample(self) -> bool:
         return self.data is not None and self.data.size > 0 and self.sr > 0
@@ -65,6 +67,33 @@ class AudioSamples:
         return AudioSamples(data, sr, str(_path))
 
     @staticmethod
+    def load_all_from_dir(path_to_dir:str) -> List[AudioSamples] | None:
+        if u.is_empty_str(path_to_dir):
+            return None
+        
+        _path = Path(path_to_dir)
+        if not _path.exists() or not _path.is_dir():
+            return None
+
+        samples = []
+        for path_to_file in _path.iterdir():
+            if not path_to_file.is_file() or not u.is_audio_file(path_to_file):
+                continue
+            audioSamples = AudioSamples.load(path_to_file)
+            samples.append(audioSamples)
+
+        return samples
+        
+    @staticmethod
+    def concatenate_samples(samples:AudioSamples, path:str='') -> AudioSamples:
+        AudioSamples.check_list_of_samples(samples)
+
+        new_audio = np.concatenate([audioSamples.data for audioSamples in samples])
+        new_audio_sr = samples[0].sr
+
+        return AudioSamples(new_audio, new_audio_sr, path)
+
+    @staticmethod
     def join_to_samples(audioSamples1:AudioSamples, audioSamples2:AudioSamples, path:str='', repeat_shorter:bool=False) -> AudioSamples:
         def preprocess_arg(data:np.ndarray, expected_len:int):
             assert len(data.shape) == 1
@@ -82,9 +111,7 @@ class AudioSamples:
             
             return np.pad(data, (0, missing_len))
         
-        assert audioSamples1 is not None and audioSamples1.is_correct_not_empty_sample()
-        assert audioSamples2 is not None and audioSamples2.is_correct_not_empty_sample()
-        assert audioSamples1.sr == audioSamples2.sr
+        AudioSamples.check_two_samples(audioSamples1, audioSamples2)
 
         new_audio_len = max(audioSamples1.data.shape[0], audioSamples2.data.shape[0])
         new_audio_sr = audioSamples1.sr
@@ -95,10 +122,35 @@ class AudioSamples:
 
         # cleapping, data should be in [-1, 1]
         peak = np.max(np.abs(new_data))
+        # TODO: chack make norm. always
         if peak > 1.0:
             new_data /= peak
 
         return AudioSamples(new_data, new_audio_sr, path)
+
+    @staticmethod
+    def join_to_samples_with_conversation_simulation(samples:List[AudioSamples], path:str='', repeat_shorter:bool=False) -> AudioSamples:
+        AudioSamples.check_list_of_samples(samples)
+
+    @staticmethod
+    def check_two_samples(audioSamples1:AudioSamples, audioSamples2:AudioSamples) -> None:
+        assert audioSamples1 is not None and audioSamples1.is_correct_not_empty_sample()
+        assert audioSamples2 is not None and audioSamples2.is_correct_not_empty_sample()
+        assert audioSamples1.sr == audioSamples2.sr
+
+    @staticmethod
+    def check_list_of_samples(samples:List[AudioSamples]) -> None:
+        assert samples is not None
+
+        cnt_of_speakers = len(samples)
+        assert cnt_of_speakers >= 2
+
+        for i, sp1 in enumerate(samples):
+            for j, sp2 in enumerate(samples):
+                if i == j:
+                    continue
+                AudioSamples.check_two_samples(sp1, sp2)
+        
 
     @staticmethod
     def get_dain(gain_db:float) -> float:
