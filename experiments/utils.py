@@ -1,3 +1,5 @@
+from pathlib import Path
+
 DIR_FOR_RUNTIME_OUTPUT = '/home/xkukht01/Dev/DP/.data/output/'
 
 PERSON_1_1_1 = "/home/xkukht01/Dev/DP/.data/wav/id10270/5r0dWxy17C8/00001.wav"
@@ -11,5 +13,10 @@ PERSON_4_1_1 = "/home/xkukht01/Dev/DP/.data/wav/id10303/CEzOEV3DiU4/00001.wav"
 STREET = ""
 MUSIC = ""
 
+AUDIO_SUFFIX = ["wav"]
+
 def is_empty_str(s:str):
     return s is None or s == ''
+
+def is_audio_file(f:Path) -> bool:
+    return f is not None and f.suffix.lstrip(".") in AUDIO_SUFFIX 
