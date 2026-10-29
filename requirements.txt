@@ -29,7 +29,7 @@ librosa
 PyYAML
 tqdm
 onnxruntime
-
+pydantic
 
 # =========================
 # Visualization / experiments
