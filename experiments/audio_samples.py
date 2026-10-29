@@ -1,6 +1,7 @@
 from __future__ import annotations
+from .conversation_config import ConversationConfig
 from pathlib import Path
-from typing import List
+from typing import Dict, List, Tuple
 import numpy as np
 import random
 import utils as u
@@ -96,12 +97,17 @@ class AudioSamples:
 
         return samples
 
-    def generate_simulation_of_conversaion(speakers: List[AudioSamples], path:str) -> AudioSamples | None:
+    def generate_simulation_of_conversaion(
+        speakers: List[AudioSamples], 
+        path:str, 
+        conv_config: ConversationConfig = ConversationConfig()
+    ) -> Tuple[AudioSamples | None, List[Dict[str, object]]]:
         assert path
+        assert conv_config
         AudioSamples.check_list_of_samples(speakers)
 
         if not speakers:
-            return None
+            return None, []
         sr = speakers[0].sr
 
         for id, speaker in enumerate(speakers):
@@ -132,7 +138,12 @@ class AudioSamples:
             candidates = [sp for sp in available_speakers if sp is not actual_speaker]
             successor_speaker = random.choice(candidates) if candidates else None
 
-            actual_speak_window_duration = int(random.lognormvariate(mu=1.0, sigma=0.85) * sr)
+            actual_speak_window_duration = int(
+                random.lognormvariate(
+                    mu=conv_config.speaker_duration_mu, 
+                    sigma=conv_config.speaker_duration_sigma
+                ) * sr
+            )
 
             remaining = len(actual_speaker.data) - actual_speaker.pointer
 
@@ -143,7 +154,7 @@ class AudioSamples:
 
             fragment = actual_speaker.data[start:end].copy()
 
-            timeline.append((current_time, fragment))
+            timeline.append((current_time, fragment, actual_speaker.id))
 
             actual_speaker.pointer = end
 
@@ -151,9 +162,12 @@ class AudioSamples:
 
             if successor_speaker is not None:
 
-                if random.random() < 0.25:  # overleap with 25 % prob
+                if random.random() < conv_config.overleap_probability:
 
-                    overlap_percent = random.uniform(0.05, 0.25)  # overleap is 5%-25% from current monolog
+                    overlap_percent = random.uniform(
+                        conv_config.overleap_percnet_start,
+                        conv_config._overleap_percent_end
+                    )
 
                     overlap_duration = int(window_size * overlap_percent)
 
@@ -162,7 +176,12 @@ class AudioSamples:
                     current_time = (fragment_end - overlap_duration)
 
                 else:  # or pause
-                    pause_duration = int(random.gammavariate(alpha=2.0, beta=0.18) * sr)
+                    pause_duration = int(
+                        random.gammavariate(
+                            alpha=conv_config.overleap_gammavariate_alpha, 
+                            beta=conv_config.overleap_gammavariate_beta
+                        ) * sr
+                    )
 
                     current_time = fragment_end + pause_duration
 
@@ -170,21 +189,23 @@ class AudioSamples:
                 current_time = fragment_end
 
         if not timeline:
-            return None
+            return None, []
 
-        total_length = max(start + len(fragment)for start, fragment in timeline)
+        total_length = max(start + len(fragment) for start, fragment, _ in timeline)
 
-        result = np.zeros(total_length,dtype=np.float32)
+        result = np.zeros(total_length, dtype=np.float32)
 
-        for start, fragment in timeline:
+        diarization = []
+        for start, fragment, speaker_id in timeline:
             end = start + len(fragment)
             result[start:end] += fragment
+            diarization.append({"start": start / sr, "end": end / sr, "speaker_id": speaker_id})
 
         peak = np.max(np.abs(result))
         if peak > 1.0:
             result /= peak
 
-        return AudioSamples(data=result, sr=sr, path=path)
+        return AudioSamples(data=result, sr=sr, path=path), diarization
 
         
     @staticmethod
