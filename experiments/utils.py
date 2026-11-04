@@ -1,4 +1,6 @@
 from pathlib import Path
+from typing import List, Dict
+import json
 
 DIR_FOR_RUNTIME_OUTPUT = '/home/xkukht01/Dev/DP/.data/output/'
 
@@ -20,3 +22,10 @@ def is_empty_str(s:str):
 
 def is_audio_file(f:Path) -> bool:
     return f is not None and f.suffix.lstrip(".") in AUDIO_SUFFIX 
+
+def save_diarization(diarization: List[Dict[str, object]], path:Path):
+    assert path
+    assert diarization
+    
+    with open(path, mode="w", encoding="utf-8") as f:
+        json.dump(diarization, f, indent=2)
