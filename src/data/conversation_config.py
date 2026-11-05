@@ -26,7 +26,7 @@ class ConversationConfig:
         self._overleap_gammavariate_beta = overleap_gammavariate_beta
 
         self._speaker_duration_mu = speaker_duration_mu
-        self.speaker_duration_sigma = speaker_duration_sigma 
+        self._speaker_duration_sigma = speaker_duration_sigma 
 
     def _check_probability_diaposon(self, probabulity_value:float) -> bool:
         return probabulity_value >= 0.0 and probabulity_value <= 1.0
@@ -50,6 +50,7 @@ class ConversationConfig:
     @property
     def overleap_gammavariate_beta(self):
         return self._overleap_gammavariate_beta
+
     @property
     def speaker_duration_mu(self):
         return self._speaker_duration_mu
