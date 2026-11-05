@@ -1,6 +1,10 @@
 from pathlib import Path
 import sys
 
+VERI_TEST2 = "/home/xkukht01/Dev/DP/doc/veri_test2.txt"
+
+
+DIR_FOR_SOURCING_DATA = "/home/xkukht01/Dev/DP/.data/wav"
 DIR_FOR_RUNTIME_OUTPUT = '/home/xkukht01/Dev/DP/.data/output/'
 
 PERSON_1_1_1 = "/home/xkukht01/Dev/DP/.data/wav/id10270/5r0dWxy17C8/00001.wav"

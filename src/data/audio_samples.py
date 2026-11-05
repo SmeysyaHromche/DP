@@ -90,9 +90,23 @@ class AudioSamples:
         for path_to_file in _path.iterdir():
             if not path_to_file.is_file() or not AudioSamples.is_audio_file(path_to_file):
                 continue
+            
             audioSamples = AudioSamples.load(path_to_file)
             samples.append(audioSamples)
 
+        return samples
+
+    @staticmethod
+    def load_all_from_list(l:List[Path|str]) -> List[AudioSamples] | None:
+        samples = []
+        for path_to_file in l:
+            path_to_file = Path(path_to_file)
+            if not path_to_file.is_file() or not AudioSamples.is_audio_file(path_to_file):
+                continue
+            
+            audioSamples = AudioSamples.load(path_to_file)
+            samples.append(audioSamples)
+        
         return samples
 
     @staticmethod

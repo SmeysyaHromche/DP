@@ -1,8 +1,10 @@
 from .audio_samples import AudioSamples
 from .conversation_config import ConversationConfig
+from .speaker_id import SpeakerId
 from pathlib import Path
 from typing import Dict, List, Tuple
 import numpy as np
+import pandas as pd
 import random
 import json
 
@@ -12,12 +14,61 @@ def save_diarization(diarization: List[Dict[str, object]], path:Path):
     
     with open(path, mode="w", encoding="utf-8") as f:
         json.dump(diarization, f, indent=2)
+from pathlib import Path
+
+import pandas as pd
+
+
+def read_source_txt(path: str | Path) -> pd.DataFrame:
+    return pd.read_csv(
+        path,
+        sep=r"\s+",
+        header=None,
+        names=["label", "file1", "file2"],
+        dtype={
+            "label": int,
+            "file1": str,
+            "file2": str,
+        },
+    )
+
+
+def give_conv_for_speaker(
+        trg_speaker_id: SpeakerId,
+        path_to_source: str | Path=None,
+        k: int = 1,
+        df: pd.DataFrame | None = None,
+        include_trg: bool = False,
+    ) -> list[SpeakerId]:
+    if k < 1:
+        raise ValueError("k must be >= 1")
+
+    if df is None:
+        df = read_source_txt(path_to_source)
+
+    candidates = df.loc[df["file1"] == trg_speaker_id.get()]
+
+    if not include_trg:
+        candidates = candidates.loc[candidates["label"] != 1]
+
+    n = min(k, len(candidates))
+
+    selected = candidates.sample(n=n)
+
+    opponent_ids = [SpeakerId(value) for value in selected["file2"]]
+
+    if len(opponent_ids) < k:
+        print(f"Warning: requested {k} speakers, but found {len(opponent_ids)}")
+
+    return opponent_ids
+
+
 
 def generate_simulation_of_conversaion(
-    speakers: List[AudioSamples], 
-    path:str, 
-    conv_config: ConversationConfig = ConversationConfig()
-) -> Tuple[AudioSamples | None, List[Dict[str, object]]]:
+        speakers: List[AudioSamples], 
+        path:str, 
+        conv_config: ConversationConfig = ConversationConfig()
+    ) -> Tuple[AudioSamples | None, List[Dict[str, object]]]:
     assert path
     assert conv_config and isinstance(conv_config, ConversationConfig)
     check_list_of_samples(speakers)
