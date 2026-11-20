@@ -2,21 +2,17 @@ from .audio_samples import AudioSamples
 from .conversation_config import ConversationConfig
 from .speaker_id import SpeakerId
 from pathlib import Path
-from typing import Dict, List, Tuple
 import numpy as np
 import pandas as pd
 import random
 import json
 
-def save_diarization(diarization: List[Dict[str, object]], path:Path):
+def save_diarization(diarization: list[dict[str, object]], path:Path):
     assert path
     assert diarization
     
     with open(path, mode="w", encoding="utf-8") as f:
         json.dump(diarization, f, indent=2)
-from pathlib import Path
-
-import pandas as pd
 
 
 def read_source_txt(path: str | Path) -> pd.DataFrame:
@@ -31,6 +27,54 @@ def read_source_txt(path: str | Path) -> pd.DataFrame:
             "file2": str,
         },
     )
+
+def give_conv_for_random_speaker_from_source_txt(
+        path_to_source_txt:Path,
+        output_path:Path,
+        dir_with_data:Path, 
+        k_oponents:int=1,
+        include_trg:bool=False,
+        conv_config:ConversationConfig=ConversationConfig()
+    ) -> tuple[AudioSamples | None, list[dict[str, object]]]:
+    df_source = read_source_txt(path_to_source_txt)
+    return give_conv_for_random_speaker_from_source(
+        output_path=output_path,
+        df_source=df_source,
+        dir_with_data=dir_with_data,
+        k_oponents=k_oponents,
+        include_trg=include_trg,
+        conv_config=conv_config
+    )
+
+def give_conv_for_random_speaker_from_source(
+        output_path:Path,
+        df_source:pd.DataFrame,
+        dir_with_data:Path, 
+        k_oponents:int=1,
+        include_trg:bool=False,
+        conv_config:ConversationConfig=ConversationConfig()
+    ) -> tuple[AudioSamples | None, list[dict[str, object]]]:
+    
+    random_speaker_id = SpeakerId(df_source["file1"].sample(n=1).iloc[0])
+    
+    speakers_for_conv = give_conv_for_speaker(
+        trg_speaker_id=random_speaker_id, 
+        k=k_oponents, 
+        df=df_source,
+        include_trg=include_trg
+    )
+    speakers_for_conv.append(random_speaker_id)
+    speakers_for_conv = [dir_with_data / Path(speaker_id.get()) for speaker_id in speakers_for_conv]
+    samples_of_speakers_for_conv = AudioSamples.load_all_from_list(speakers_for_conv)
+
+    conv_config = ConversationConfig(overleap_probability=0.45)
+    conversation, diarization = generate_simulation_of_conversaion(
+        samples_of_speakers_for_conv, 
+        output_path, 
+        conv_config
+    )
+
+    return conversation, diarization
 
 
 def give_conv_for_speaker(
@@ -65,10 +109,10 @@ def give_conv_for_speaker(
 
 
 def generate_simulation_of_conversaion(
-        speakers: List[AudioSamples], 
+        speakers: list[AudioSamples], 
         path:str, 
         conv_config: ConversationConfig = ConversationConfig()
-    ) -> Tuple[AudioSamples | None, List[Dict[str, object]]]:
+    ) -> tuple[AudioSamples | None, list[dict[str, object]]]:
     assert path
     assert conv_config and isinstance(conv_config, ConversationConfig)
     check_list_of_samples(speakers)
@@ -221,7 +265,7 @@ def check_two_samples(audioSamples1:AudioSamples, audioSamples2:AudioSamples) ->
     assert audioSamples1.sr == audioSamples2.sr
 
 
-def check_list_of_samples(samples:List[AudioSamples]) -> None:
+def check_list_of_samples(samples:list[AudioSamples]) -> None:
     assert samples is not None
 
     cnt_of_speakers = len(samples)
