@@ -71,13 +71,13 @@ def give_conv_for_random_speaker_from_vari_test2(
         sample.id = SpeakerId(str(Path(*Path(sample.path).parts[-3:])))
 
     conv_config = ConversationConfig(overleap_probability=0.45)
-    conversation, diarization = generate_simulation_of_conversaion(
+    conversation, diarization_log = generate_simulation_of_conversaion(
         samples_of_speakers_for_conv, 
         output_path, 
         conv_config
     )
 
-    return conversation, diarization
+    return conversation, diarization_log
 
 
 def give_conv_for_speaker(
@@ -204,22 +204,22 @@ def generate_simulation_of_conversaion(
 
     result = np.zeros(total_length, dtype=np.float32)
 
-    diarization = []
+    diarization_log = []
     for start, fragment, speaker_id in timeline:
         end = start + len(fragment)
         result[start:end] += fragment
-        diarization.append({"start": start / sr, "end": end / sr, "speaker_id": speaker_id.get()})
+        diarization_log.append({"start": start / sr, "end": end / sr, "speaker_id": speaker_id.get()})
 
-    diarization = {
+    diarization_log = {
         "speakers": [speaker.id.get() for speaker in speakers],
-        "diarization": diarization 
+        "diarization": diarization_log 
     }
 
     peak = np.max(np.abs(result))
     if peak > 1.0:
         result /= peak
 
-    return AudioSamples(data=result, sr=sr, path=path), diarization
+    return AudioSamples(data=result, sr=sr, path=path), diarization_log
 
 def concatenate_samples(samples:AudioSamples, path:str='') -> AudioSamples:
     check_list_of_samples(samples)
