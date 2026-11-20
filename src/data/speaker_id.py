@@ -20,6 +20,6 @@ class SpeakerId:
         return f"{self._id}/{self._session}/{self._audio}"
 
     @staticmethod
-    def check_speaker_id(id:str):
+    def check_speaker_id(id: str) -> bool:
         sub_ids = id.split("/")
-        return len(sub_ids) and all(sub_ids)
+        return len(sub_ids) == 3 and all(sub_ids)
