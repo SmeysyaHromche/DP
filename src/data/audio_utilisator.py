@@ -28,44 +28,47 @@ def read_source_txt(path: str | Path) -> pd.DataFrame:
         },
     )
 
-def give_conv_for_random_speaker_from_source_txt(
-        path_to_source_txt:Path,
+def give_conv_for_random_speaker_from_veri_test2_txt(
+        veri_test2_txt:Path,
         output_path:Path,
         dir_with_data:Path, 
         k_oponents:int=1,
         include_trg:bool=False,
         conv_config:ConversationConfig=ConversationConfig()
     ) -> tuple[AudioSamples | None, list[dict[str, object]]]:
-    df_source = read_source_txt(path_to_source_txt)
-    return give_conv_for_random_speaker_from_source(
+    df_veri_test2 = read_source_txt(veri_test2_txt)
+    return give_conv_for_random_speaker_from_vari_test2(
         output_path=output_path,
-        df_source=df_source,
+        df_veri_test2=df_veri_test2,
         dir_with_data=dir_with_data,
         k_oponents=k_oponents,
         include_trg=include_trg,
         conv_config=conv_config
     )
 
-def give_conv_for_random_speaker_from_source(
+def give_conv_for_random_speaker_from_vari_test2(
         output_path:Path,
-        df_source:pd.DataFrame,
+        df_veri_test2:pd.DataFrame,
         dir_with_data:Path, 
         k_oponents:int=1,
         include_trg:bool=False,
         conv_config:ConversationConfig=ConversationConfig()
     ) -> tuple[AudioSamples | None, list[dict[str, object]]]:
     
-    random_speaker_id = SpeakerId(df_source["file1"].sample(n=1).iloc[0])
+    random_speaker_id = SpeakerId(df_veri_test2["file1"].sample(n=1).iloc[0])
     
     speakers_for_conv = give_conv_for_speaker(
         trg_speaker_id=random_speaker_id, 
         k=k_oponents, 
-        df=df_source,
+        df=df_veri_test2,
         include_trg=include_trg
     )
     speakers_for_conv.append(random_speaker_id)
     speakers_for_conv = [dir_with_data / Path(speaker_id.get()) for speaker_id in speakers_for_conv]
     samples_of_speakers_for_conv = AudioSamples.load_all_from_list(speakers_for_conv)
+
+    for sample in samples_of_speakers_for_conv:
+        sample.id = SpeakerId(str(Path(*Path(sample.path).parts[-3:])))
 
     conv_config = ConversationConfig(overleap_probability=0.45)
     conversation, diarization = generate_simulation_of_conversaion(
@@ -120,10 +123,6 @@ def generate_simulation_of_conversaion(
     if not speakers:
         return None, []
     sr = speakers[0].sr
-
-    for id, speaker in enumerate(speakers):
-        speaker.id = id
-        speaker.reset_pointer()
 
     # (start_sample, audio)
     timeline = []
@@ -209,7 +208,12 @@ def generate_simulation_of_conversaion(
     for start, fragment, speaker_id in timeline:
         end = start + len(fragment)
         result[start:end] += fragment
-        diarization.append({"start": start / sr, "end": end / sr, "speaker_id": speaker_id})
+        diarization.append({"start": start / sr, "end": end / sr, "speaker_id": speaker_id.get()})
+
+    diarization = {
+        "speakers": [speaker.id.get() for speaker in speakers],
+        "diarization": diarization 
+    }
 
     peak = np.max(np.abs(result))
     if peak > 1.0:
