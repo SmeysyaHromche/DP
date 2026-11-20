@@ -1,6 +1,7 @@
 from __future__ import annotations
 from pathlib import Path
 from typing import List
+from .speaker_id import SpeakerId
 import numpy as np
 import src.utils as u
 import soundfile as sf
@@ -8,8 +9,8 @@ import soundfile as sf
 class AudioSamples:
     AUDIO_SUFFIX = ["wav"]
 
-    def __init__(self, data:np.ndarray, sr:int, path:str=''):
-        self.id = -1
+    def __init__(self, data:np.ndarray, sr:int, path:str='', id:SpeakerId|None=None):
+        self.id = id
         self.path = path
         self.data = data
         self.sr = sr
