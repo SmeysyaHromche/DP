@@ -415,3 +415,22 @@ def check_list_of_samples(samples:list[AudioSamples]) -> None:
             if i == j:
                 continue
             check_two_samples(sp1, sp2)
+
+
+def find_another_sample_of_speaker(speaker_id: SpeakerId, dir_with_data: Path, extantion:str="wav") -> Path | None:
+
+    speaker_dir = dir_with_data / Path(speaker_id.id)
+    original_session = speaker_dir / Path(speaker_id.session)
+    original_audio = original_session / Path(speaker_id.audio)
+
+    if not speaker_dir.is_dir():
+        return None
+
+    sessions = [p for p in speaker_dir.iterdir() if p.is_dir()]
+
+    if len(sessions) > 1:
+        sessions.remove(original_session)
+
+    audios = [audio for session in sessions for audio in session.glob(f"*.{extantion}") if audio != original_audio]
+
+    return random.choice(audios) if audios else None
