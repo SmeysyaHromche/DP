@@ -9,10 +9,20 @@ import soundfile as sf
 class AudioSamples:
     AUDIO_SUFFIX = ["wav"]
 
-    def __init__(self, data:np.ndarray, sr:int, path:str='', id:SpeakerId|None=None):
+    def __init__(
+            self, 
+            data:np.ndarray, 
+            sr:int, 
+            path:str='', 
+            id:SpeakerId|None=None,
+            path_to_diarization_log:str='',
+            diarization_log:dict[str, object]=None
+        ):
         self.id = id
         self.path = path
         self.data = data
+        self.path_to_diarization_log = path_to_diarization_log
+        self.diarization_log = diarization_log
         self.sr = sr
         self.duration = self.data.shape[0] / self.sr
         self.pointer = 0
@@ -117,7 +127,4 @@ class AudioSamples:
     @staticmethod
     def get_dain(gain_db:float) -> float:
         return 10 ** (gain_db / 20)
-
-
-    
         

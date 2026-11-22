@@ -72,12 +72,12 @@ def clean_conversation_from_overleap(samples: AudioSamples, diarization_log:dict
     return AudioSamples(data=new_data, sr=samples.sr)
 
 
-def save_diarization(diarization: list[dict[str, object]], path:Path):
+def save_diarization_log(diarization_log: dict[str, object], path:Path):
+    assert diarization_log
     assert path
-    assert diarization
     
     with open(path, mode="w", encoding="utf-8") as f:
-        json.dump(diarization, f, indent=2)
+        json.dump(diarization_log, f, indent=2)
 
 
 def read_source_txt(path: str | Path) -> pd.DataFrame:
@@ -95,15 +95,15 @@ def read_source_txt(path: str | Path) -> pd.DataFrame:
 
 def give_conv_for_random_speaker_from_veri_test2_txt(
         veri_test2_txt:Path,
-        output_path:Path,
+        output_dir:Path,
         dir_with_data:Path, 
         k_oponents:int=1,
         include_trg:bool=False,
         conv_config:ConversationConfig=ConversationConfig()
-    ) -> tuple[AudioSamples | None, dict[str, object]]:
+    ) -> AudioSamples | None:
     df_veri_test2 = read_source_txt(veri_test2_txt)
     return give_conv_for_random_speaker_from_vari_test2(
-        output_path=output_path,
+        output_dir=output_dir,
         df_veri_test2=df_veri_test2,
         dir_with_data=dir_with_data,
         k_oponents=k_oponents,
@@ -112,13 +112,13 @@ def give_conv_for_random_speaker_from_veri_test2_txt(
     )
 
 def give_conv_for_random_speaker_from_vari_test2(
-        output_path:Path,
+        output_dir:Path,
         df_veri_test2:pd.DataFrame,
         dir_with_data:Path, 
         k_oponents:int=1,
         include_trg:bool=False,
         conv_config:ConversationConfig=ConversationConfig()
-    ) -> tuple[AudioSamples | None, list[dict[str, object]]]:
+    ) -> AudioSamples | None:
     
     random_speaker_id = SpeakerId(df_veri_test2["file1"].sample(n=1).iloc[0])
     
@@ -132,18 +132,22 @@ def give_conv_for_random_speaker_from_vari_test2(
     speakers_for_conv = [dir_with_data / Path(speaker_id.get()) for speaker_id in speakers_for_conv]
     samples_of_speakers_for_conv = AudioSamples.load_all_from_list(speakers_for_conv)
 
+    generate_name_of_conversation = ""
     for sample in samples_of_speakers_for_conv:
         sample.id = SpeakerId(str(Path(*Path(sample.path).parts[-3:])))
+        generate_name_of_conversation = f"{generate_name_of_conversation}_speaker_{sample.id.id}_{sample.id.session}_{sample.id.audio}_"
 
     conv_config = ConversationConfig(overleap_probability=0.45)
-    conversation, diarization_log = generate_simulation_of_conversaion(
-        samples_of_speakers_for_conv, 
+    output_path = output_dir / Path(f"{generate_name_of_conversation}.wav")
+    output_diarization_path = output_dir / Path(f"{generate_name_of_conversation}.json")
+    conversation = generate_simulation_of_conversaion(
+        samples_of_speakers_for_conv,
         output_path, 
+        output_diarization_path,
         conv_config
     )
 
-    return conversation, diarization_log
-
+    return conversation
 
 def give_conv_for_speaker(
         trg_speaker_id: SpeakerId,
@@ -174,13 +178,12 @@ def give_conv_for_speaker(
 
     return opponent_ids
 
-
-
 def generate_simulation_of_conversaion(
         speakers: list[AudioSamples], 
         path:str, 
+        output_diarization_path:str,
         conv_config: ConversationConfig = ConversationConfig()
-    ) -> tuple[AudioSamples | None, list[dict[str, object]]]:
+    ) -> AudioSamples | None:
     assert path
     assert conv_config and isinstance(conv_config, ConversationConfig)
     check_list_of_samples(speakers)
@@ -284,7 +287,13 @@ def generate_simulation_of_conversaion(
     if peak > 1.0:
         result /= peak
 
-    return AudioSamples(data=result, sr=sr, path=path), diarization_log
+    return AudioSamples(
+        data=result, 
+        sr=sr, 
+        path=path, 
+        output_diarization_path=output_diarization_path, 
+        diarization_log=diarization_log
+    )
 
 def concatenate_samples(samples:AudioSamples, path:str='') -> AudioSamples:
     check_list_of_samples(samples)
