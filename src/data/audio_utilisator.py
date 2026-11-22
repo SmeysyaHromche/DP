@@ -7,8 +7,82 @@ import numpy as np
 import pandas as pd
 import random
 import json
-
+from collections import defaultdict
 import numpy as np
+
+
+def split_conversation_by_speakers(samples: AudioSamples, diarization_log: dict[str, object] | None = None) -> dict[str, AudioSamples]:
+    assert samples is not None
+
+    diarization_log = diarization_log if diarization_log is not None else samples.diarization_log
+    assert diarization_log is not None
+
+    sr = samples.sr
+    total = len(samples.data)
+    diarization = diarization_log["diarization"]
+
+    speakers = defaultdict(list)
+
+    for d in diarization:
+        start = max(0, min(total, int(d["start"] * sr)))
+        end = max(0, min(total, int(d["end"] * sr)))
+
+        if end > start:
+            speakers[d["speaker_id"]].append((start, end))
+
+    events = []
+    for speaker, intervals in speakers.items():
+        for start, end in sorted(intervals):
+            events.append((start, 1, speaker))
+            events.append((end, -1, speaker))
+    events.sort()
+
+    overlaps = []
+    active = defaultdict(int)
+    overlap_start = None
+
+    for time, delta, speaker in events:
+        before = sum(count > 0 for count in active.values())
+        active[speaker] += delta
+        after = sum(count > 0 for count in active.values())
+
+        if before < 2 and after >= 2:
+            overlap_start = time
+
+        elif before >= 2 and after < 2:
+            overlaps.append((overlap_start, time))
+            overlap_start = None
+
+    result = {}
+    for speaker, intervals in speakers.items():
+        chunks = []
+
+        for start, end in sorted(intervals):
+            pointer = start
+
+            for overlap_start, overlap_end in overlaps:
+                if overlap_end <= pointer:
+                    continue
+
+                if overlap_start >= end:
+                    break
+
+                if overlap_start > pointer:
+                    chunks.append(samples.data[pointer:min(overlap_start, end)])
+
+                pointer = max(pointer, overlap_end)
+
+                if pointer >= end:
+                    break
+
+            if pointer < end:
+                chunks.append(samples.data[pointer:end])
+
+        data = np.concatenate(chunks, axis=0) if chunks else samples.data[:0].copy()
+
+        result[speaker] = AudioSamples(data=data, sr=sr)
+
+    return result
 
 def clean_conversation_from_overleap(samples: AudioSamples, diarization_log:dict[str, object]|None=None) -> AudioSamples:
     assert samples is not None
