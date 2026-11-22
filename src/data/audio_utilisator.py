@@ -2,6 +2,7 @@ from .audio_samples import AudioSamples
 from .conversation_config import ConversationConfig
 from .speaker_id import SpeakerId
 from pathlib import Path
+import copy
 import numpy as np
 import pandas as pd
 import random
@@ -15,19 +16,22 @@ def clean_conversation_from_overleap(samples: AudioSamples, diarization_log:dict
     diarization_log = diarization_log if diarization_log is not None else samples.diarization_log
     assert diarization_log is not None
 
-    intervals = [(d["start"], d["end"]) for d in diarization_log["diarization"]]
-    intervals.sort()
+    sr = samples.sr
+    total = samples.data.shape[0]
+    diarization = diarization_log["diarization"]
 
-    if not intervals:
-        return samples.copy()
-
-    # Sweep Line algorithm
+    # Sweep Line
     events = []
-    for start, end in intervals:
+
+    for d in diarization:
+        start, end = d["start"], d["end"]
+
         if end <= start:
             continue
+
         events.append((start, 1))
         events.append((end, -1))
+
     events.sort()
 
     overlaps = []
@@ -45,31 +49,71 @@ def clean_conversation_from_overleap(samples: AudioSamples, diarization_log:dict
             overlaps.append((overlap_start, time))
             overlap_start = None
 
-    sr = samples.sr
-    total = samples.data.shape[0]
-
-    chunks = []
-    pointer = 0
+    removed = []
 
     for start, end in overlaps:
         start_idx = max(0, min(total, int(np.floor(start * sr))))
         end_idx = max(0, min(total, int(np.ceil(end * sr))))
 
-        if start_idx > pointer:
-            chunks.append(samples.data[pointer:start_idx])
+        if end_idx > start_idx:
+            removed.append((start_idx, end_idx))
 
-        pointer = max(pointer, end_idx)
+    merged = []
+
+    for start, end in removed:
+        if merged and start <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+        else:
+            merged.append((start, end))
+
+    # (original_start, original_end, new_start)
+    kept = []
+    pointer = 0
+    new_pointer = 0
+
+    for start, end in merged:
+        if start > pointer:
+            kept.append((pointer, start, new_pointer))
+            new_pointer += start - pointer
+
+        pointer = end
 
     if pointer < total:
-        chunks.append(samples.data[pointer:])
+        kept.append((pointer, total, new_pointer))
 
-    new_data = (
-        np.concatenate(chunks, axis=0)
-        if chunks
-        else samples.data[:0].copy()
-    )
+    chunks = [samples.data[start:end] for start, end, _ in kept]
 
-    return AudioSamples(data=new_data, sr=samples.sr)
+    new_data = np.concatenate(chunks, axis=0) if chunks else samples.data[:0].copy()
+
+    new_diarization = []
+
+    for d in diarization:
+        start_idx = max(0, min(total, int(np.floor(d["start"] * sr))))
+        end_idx = max(0, min(total, int(np.ceil(d["end"] * sr))))
+
+        for keep_start, keep_end, new_start in kept:
+            segment_start = max(start_idx, keep_start)
+            segment_end = min(end_idx, keep_end)
+
+            if segment_end <= segment_start:
+                continue
+
+            new_d = copy.deepcopy(d)
+            new_d["start"] = (new_start + segment_start - keep_start) / sr
+            new_d["end"] = (new_start + segment_end - keep_start) / sr
+
+            new_diarization.append(new_d)
+
+    new_diarization.sort(key=lambda d: (d["start"], d["end"]))
+
+    new_log = copy.deepcopy(diarization_log)
+    new_log["diarization"] = new_diarization
+
+    result = samples.copy()
+    result.data = new_data
+    result.diarization_log = new_log
+
+    return result
 
 
 def save_diarization_log(diarization_log: dict[str, object], path:Path):
@@ -132,26 +176,39 @@ def give_conv_for_random_speaker_from_vari_test2(
     speakers_for_conv = [dir_with_data / Path(speaker_id.get()) for speaker_id in speakers_for_conv]
     samples_of_speakers_for_conv = AudioSamples.load_all_from_list(speakers_for_conv)
 
-    generate_name_of_conversation = ""
+    speakers_ids = []
     for sample in samples_of_speakers_for_conv:
         sample.id = SpeakerId(str(Path(*Path(sample.path).parts[-3:])))
-        generate_name_of_conversation = f"{generate_name_of_conversation}_speaker_{sample.id.id}_{sample.id.session}_{sample.id.audio.replace(".wav", "")}_"
+        speakers_ids.append(sample.id)
+    
+    output_path, output_diarization_log_path = create_audio_and_diarization_log_path_based_on_speakers(output_dir, speakers_ids)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_diarization_log_path.parent.mkdir(parents=True, exist_ok=True)
 
     conv_config = ConversationConfig(overleap_probability=0.45)
-    
-    output_path = output_dir / Path(f"{generate_name_of_conversation}.wav")
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_diarization_path = output_dir / Path(f"{generate_name_of_conversation}.json")
-    output_diarization_path.parent.mkdir(parents=True, exist_ok=True)
 
     conversation = generate_simulation_of_conversaion(
         samples_of_speakers_for_conv,
         output_path, 
-        output_diarization_path,
+        output_diarization_log_path,
         conv_config
     )
 
     return conversation
+
+def create_audio_and_diarization_log_path_based_on_speakers(output_dir:Path, speakers_ids:list[SpeakerId], extantion:str="wav") -> tuple[str, str]:
+    generate_name_of_conversation = merge_speakers_ids_to_one_string(speakers_ids, extantion)
+
+    output_path = output_dir / Path(f"{generate_name_of_conversation}.{extantion}")
+    output_diarization_log_path = output_dir / Path(f"{generate_name_of_conversation}.json")
+
+    return output_path, output_diarization_log_path
+
+def merge_speakers_ids_to_one_string(speakers_ids:list[SpeakerId], extantion:str="wav") -> str:
+    merge = ""
+    for speaker_id in speakers_ids:
+        merge = f"{merge}_speaker_{speaker_id.id}_{speaker_id.session}_{speaker_id.audio.replace(f".{extantion}", "")}_"
+    return merge
 
 def give_conv_for_speaker(
         trg_speaker_id: SpeakerId,
@@ -185,7 +242,7 @@ def give_conv_for_speaker(
 def generate_simulation_of_conversaion(
         speakers: list[AudioSamples], 
         path:str, 
-        output_diarization_path:str,
+        output_diarization_log_path:str,
         conv_config: ConversationConfig = ConversationConfig()
     ) -> AudioSamples | None:
     assert path
@@ -295,7 +352,7 @@ def generate_simulation_of_conversaion(
         data=result, 
         sr=sr, 
         path=path, 
-        path_to_diarization_log=output_diarization_path, 
+        path_to_diarization_log=output_diarization_log_path, 
         diarization_log=diarization_log
     )
 
