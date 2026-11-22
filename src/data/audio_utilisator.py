@@ -135,11 +135,15 @@ def give_conv_for_random_speaker_from_vari_test2(
     generate_name_of_conversation = ""
     for sample in samples_of_speakers_for_conv:
         sample.id = SpeakerId(str(Path(*Path(sample.path).parts[-3:])))
-        generate_name_of_conversation = f"{generate_name_of_conversation}_speaker_{sample.id.id}_{sample.id.session}_{sample.id.audio}_"
+        generate_name_of_conversation = f"{generate_name_of_conversation}_speaker_{sample.id.id}_{sample.id.session}_{sample.id.audio.replace(".wav", "")}_"
 
     conv_config = ConversationConfig(overleap_probability=0.45)
+    
     output_path = output_dir / Path(f"{generate_name_of_conversation}.wav")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     output_diarization_path = output_dir / Path(f"{generate_name_of_conversation}.json")
+    output_diarization_path.parent.mkdir(parents=True, exist_ok=True)
+
     conversation = generate_simulation_of_conversaion(
         samples_of_speakers_for_conv,
         output_path, 
@@ -291,7 +295,7 @@ def generate_simulation_of_conversaion(
         data=result, 
         sr=sr, 
         path=path, 
-        output_diarization_path=output_diarization_path, 
+        path_to_diarization_log=output_diarization_path, 
         diarization_log=diarization_log
     )
 

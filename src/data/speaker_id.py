@@ -6,7 +6,7 @@ class SpeakerId:
 
     @property
     def id(self) -> str:
-        return self.id
+        return self._id
 
     @property
     def session(self) -> str:
