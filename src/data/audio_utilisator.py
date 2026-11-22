@@ -7,6 +7,71 @@ import pandas as pd
 import random
 import json
 
+import numpy as np
+
+def clean_conversation_from_overleap(samples: AudioSamples, diarization_log:dict[str, object]|None=None) -> AudioSamples:
+    assert samples is not None
+
+    diarization_log = diarization_log if diarization_log is not None else samples.diarization_log
+    assert diarization_log is not None
+
+    intervals = [(d["start"], d["end"]) for d in diarization_log["diarization"]]
+    intervals.sort()
+
+    if not intervals:
+        return samples.copy()
+
+    # Sweep Line algorithm
+    events = []
+    for start, end in intervals:
+        if end <= start:
+            continue
+        events.append((start, 1))
+        events.append((end, -1))
+    events.sort()
+
+    overlaps = []
+    active = 0
+    overlap_start = None
+
+    for time, delta in events:
+        prev_active = active
+        active += delta
+
+        if prev_active < 2 and active >= 2:
+            overlap_start = time
+
+        elif prev_active >= 2 and active < 2:
+            overlaps.append((overlap_start, time))
+            overlap_start = None
+
+    sr = samples.sr
+    total = samples.data.shape[0]
+
+    chunks = []
+    pointer = 0
+
+    for start, end in overlaps:
+        start_idx = max(0, min(total, int(np.floor(start * sr))))
+        end_idx = max(0, min(total, int(np.ceil(end * sr))))
+
+        if start_idx > pointer:
+            chunks.append(samples.data[pointer:start_idx])
+
+        pointer = max(pointer, end_idx)
+
+    if pointer < total:
+        chunks.append(samples.data[pointer:])
+
+    new_data = (
+        np.concatenate(chunks, axis=0)
+        if chunks
+        else samples.data[:0].copy()
+    )
+
+    return AudioSamples(data=new_data, sr=samples.sr)
+
+
 def save_diarization(diarization: list[dict[str, object]], path:Path):
     assert path
     assert diarization
@@ -35,7 +100,7 @@ def give_conv_for_random_speaker_from_veri_test2_txt(
         k_oponents:int=1,
         include_trg:bool=False,
         conv_config:ConversationConfig=ConversationConfig()
-    ) -> tuple[AudioSamples | None, list[dict[str, object]]]:
+    ) -> tuple[AudioSamples | None, dict[str, object]]:
     df_veri_test2 = read_source_txt(veri_test2_txt)
     return give_conv_for_random_speaker_from_vari_test2(
         output_path=output_path,
