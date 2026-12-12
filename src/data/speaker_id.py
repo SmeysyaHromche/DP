@@ -1,10 +1,10 @@
 from pathlib import Path
 
-class SpeakerId:
+class SpeakerSpeachId:
 
     def __init__(self, full_path):
-        id = SpeakerId.extract_speaker_id_from_path(full_path)
-        assert SpeakerId.check_speaker_id(id)
+        id = SpeakerSpeachId.extract_speaker_id_from_path(full_path)
+        assert SpeakerSpeachId.check_speaker_id(id)
         self._id, self._session, self._audio = id.split("/")
 
     @property

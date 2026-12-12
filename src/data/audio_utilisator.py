@@ -1,13 +1,14 @@
 from .audio_samples import AudioSamples
 from .conversation_config import ConversationConfig
-from .speaker_id import SpeakerId
+from .speaker_id import SpeakerSpeachId
+from collections import defaultdict
 from pathlib import Path
+from typing import Generator
 import copy
 import numpy as np
 import pandas as pd
 import random
 import json
-from collections import defaultdict
 import numpy as np
 
 
@@ -211,6 +212,58 @@ def read_source_txt(path: str | Path) -> pd.DataFrame:
         },
     )
 
+def give_conv_from_vari_test2_txt(
+        veri_test2_txt:Path,
+        trg_dir:Path,
+        dir_with_data:Path,
+        n_conv:int|None,
+        conv_config:ConversationConfig=ConversationConfig()
+) -> Generator[tuple[AudioSamples, list[Path]], None, None]:
+    df = read_source_txt(veri_test2_txt)
+    yield from give_conv_from_vari_test2(df, trg_dir, dir_with_data, n_conv, conv_config)
+
+def give_conv_from_vari_test2(
+        df:pd.DataFrame,
+        trg_dir:Path,
+        dir_with_data:Path,
+        n_conv:int|None,
+        conv_config:ConversationConfig=ConversationConfig(),
+) -> Generator[tuple[AudioSamples, list[Path]], None, None]:
+    df = df.sample(n=n_conv, replace=False) if n_conv is not None else df
+    speakers = [SpeakerSpeachId(p.resolve()) for p in dir_with_data.rglob("*.wav") if p.is_file()]
+
+    for _, row in df.iterrows():
+        enroll_speach, speaker1_speach = row[["file1", "file2"]]
+        enroll_speach, speaker1_speach = SpeakerSpeachId(enroll_speach), SpeakerSpeachId(speaker1_speach)
+
+        speakers_speaches_for_conv = give_speakers_speachs_for_conv(
+            enroll_speach, 
+            speaker1_speach,
+            speakers, 
+            conv_config.k_opponents, 
+            conv_config.include_trg
+        )
+        speach_paths = [dir_with_data / Path(speaker_id.get()) for speaker_id in speakers_speaches_for_conv]
+        samples_of_speakers_for_conv = AudioSamples.load_all_from_list(speach_paths)
+
+        speakers_ids = []
+        for sample in samples_of_speakers_for_conv:
+            sample.id = SpeakerSpeachId(sample.path)
+            speakers_ids.append(sample.id)
+        
+        output_path, output_diarization_log_path = create_audio_and_diarization_log_paths_based_on_speakers(trg_dir, speakers_ids)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_diarization_log_path.parent.mkdir(parents=True, exist_ok=True)
+
+        conversation = generate_simulation_of_conversaion(
+            samples_of_speakers_for_conv,
+            output_path, 
+            output_diarization_log_path,
+            conv_config
+        )
+
+        yield conversation, speach_paths
+
 def give_conv_for_random_speaker_from_veri_test2_txt(
         veri_test2_txt:Path,
         output_dir:Path,
@@ -238,9 +291,9 @@ def give_conv_for_random_speaker_from_vari_test2(
         conv_config:ConversationConfig=ConversationConfig()
     ) -> tuple[AudioSamples, list[str]]  | None:
     
-    random_speaker_id = SpeakerId(df_veri_test2["file1"].sample(n=1).iloc[0])
+    random_speaker_id = SpeakerSpeachId(df_veri_test2["file1"].sample(n=1).iloc[0])
     
-    speakers_for_conv = give_conv_for_speaker(
+    speakers_for_conv = give_oponents_for_speaker(
         trg_speaker_id=random_speaker_id, 
         k=k_oponents, 
         df=df_veri_test2,
@@ -252,10 +305,10 @@ def give_conv_for_random_speaker_from_vari_test2(
 
     speakers_ids = []
     for sample in samples_of_speakers_for_conv:
-        sample.id = SpeakerId(str(Path(*Path(sample.path).parts[-3:])))
+        sample.id = SpeakerSpeachId(str(Path(*Path(sample.path).parts[-3:])))
         speakers_ids.append(sample.id)
     
-    output_path, output_diarization_log_path = create_audio_and_diarization_log_path_based_on_speakers(output_dir, speakers_ids)
+    output_path, output_diarization_log_path = create_audio_and_diarization_log_paths_based_on_speakers(output_dir, speakers_ids)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_diarization_log_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -270,7 +323,7 @@ def give_conv_for_random_speaker_from_vari_test2(
 
     return conversation, speakers_for_conv
 
-def create_audio_and_diarization_log_path_based_on_speakers(output_dir:Path, speakers_ids:list[SpeakerId], extantion:str="wav") -> tuple[str, str]:
+def create_audio_and_diarization_log_paths_based_on_speakers(output_dir:Path, speakers_ids:list[SpeakerSpeachId], extantion:str="wav") -> tuple[str, str]:
     generate_name_of_conversation = merge_speakers_ids_to_one_string(speakers_ids, extantion)
 
     output_path = output_dir / Path(f"{generate_name_of_conversation}.{extantion}")
@@ -278,19 +331,42 @@ def create_audio_and_diarization_log_path_based_on_speakers(output_dir:Path, spe
 
     return output_path, output_diarization_log_path
 
-def merge_speakers_ids_to_one_string(speakers_ids:list[SpeakerId], extantion:str="wav") -> str:
+def merge_speakers_ids_to_one_string(speakers_ids:list[SpeakerSpeachId], extantion:str="wav") -> str:
     merge = ""
     for speaker_id in speakers_ids:
         merge = f"{merge}_speaker_{speaker_id.id}_{speaker_id.session}_{speaker_id.audio.replace(f".{extantion}", "")}_"
     return merge
 
-def give_conv_for_speaker(
-        trg_speaker_id: SpeakerId,
+def give_speakers_speachs_for_conv(
+        enroll_speach: SpeakerSpeachId,
+        speaker1_speach: SpeakerSpeachId,
+        speakers_speaches: list[SpeakerSpeachId],
+        k_opponents: int = 2,
+        include_enroll:bool=False
+    ) -> list[SpeakerSpeachId]:
+    if k_opponents < 2:
+        raise ValueError("k must be >= 1")
+
+    exluced_speakers_speaches = [speaker1_speach]
+    if not include_enroll:  # TODO: insert enroll by hand
+        exluced_speakers_speaches.append(enroll_speach)
+    
+    exluced_speakers_speaches = set(exluced_speakers_speaches)
+
+    available_speakers_speaches = [x for x in speakers_speaches if x.id not in exluced_speakers_speaches]
+
+    selected_speakers_speaches = random.sample(available_speakers_speaches, k=k_opponents-1)
+    selected_speakers_speaches.append(speaker1_speach)
+
+    return selected_speakers_speaches
+
+def give_oponents_for_speaker(
+        trg_speaker_id: SpeakerSpeachId,
         path_to_source: str | Path=None,
         k: int = 1,
         df: pd.DataFrame | None = None,
         include_trg: bool = False,
-    ) -> list[SpeakerId]:
+    ) -> list[SpeakerSpeachId]:
     if k < 1:
         raise ValueError("k must be >= 1")
 
@@ -306,7 +382,7 @@ def give_conv_for_speaker(
 
     selected = candidates.sample(n=n)
 
-    opponent_ids = [SpeakerId(value) for value in selected["file2"]]
+    opponent_ids = [SpeakerSpeachId(value) for value in selected["file2"]]
 
     if len(opponent_ids) < k:
         print(f"Warning: requested {k} speakers, but found {len(opponent_ids)}")
@@ -378,7 +454,7 @@ def generate_simulation_of_conversaion(
 
                 overlap_percent = random.uniform(
                     conv_config.overleap_percnet_start,
-                    conv_config._overleap_percent_end
+                    conv_config.overleap_percent_end
                 )
 
                 overlap_duration = int(window_size * overlap_percent)
@@ -491,7 +567,7 @@ def check_list_of_samples(samples:list[AudioSamples]) -> None:
             check_two_samples(sp1, sp2)
 
 
-def find_another_sample_of_speaker(speaker_id: SpeakerId, dir_with_data: Path, extantion:str="wav") -> Path | None:
+def find_another_sample_of_speaker(speaker_id: SpeakerSpeachId, dir_with_data: Path, extantion:str="wav") -> Path | None:
 
     speaker_dir = dir_with_data / Path(speaker_id.id)
     original_session = speaker_dir / Path(speaker_id.session)

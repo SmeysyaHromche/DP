@@ -1,7 +1,7 @@
 from __future__ import annotations
 from pathlib import Path
 from typing import List
-from .speaker_id import SpeakerId
+from .speaker_id import SpeakerSpeachId
 import numpy as np
 import src.utils as u
 import soundfile as sf
@@ -14,7 +14,7 @@ class AudioSamples:
             data:np.ndarray, 
             sr:int, 
             path:str='', 
-            id:SpeakerId|None=None,
+            id:SpeakerSpeachId|None=None,
             path_to_diarization_log:str='',
             diarization_log:dict[str, object]=None
         ):
