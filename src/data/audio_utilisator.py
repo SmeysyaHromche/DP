@@ -218,7 +218,7 @@ def give_conv_for_random_speaker_from_veri_test2_txt(
         k_oponents:int=1,
         include_trg:bool=False,
         conv_config:ConversationConfig=ConversationConfig()
-    ) -> AudioSamples | None:
+    ) -> tuple[AudioSamples, list[str]] | None:
     df_veri_test2 = read_source_txt(veri_test2_txt)
     return give_conv_for_random_speaker_from_vari_test2(
         output_dir=output_dir,
@@ -236,7 +236,7 @@ def give_conv_for_random_speaker_from_vari_test2(
         k_oponents:int=1,
         include_trg:bool=False,
         conv_config:ConversationConfig=ConversationConfig()
-    ) -> AudioSamples | None:
+    ) -> tuple[AudioSamples, list[str]]  | None:
     
     random_speaker_id = SpeakerId(df_veri_test2["file1"].sample(n=1).iloc[0])
     
@@ -268,7 +268,7 @@ def give_conv_for_random_speaker_from_vari_test2(
         conv_config
     )
 
-    return conversation
+    return conversation, speakers_for_conv
 
 def create_audio_and_diarization_log_path_based_on_speakers(output_dir:Path, speakers_ids:list[SpeakerId], extantion:str="wav") -> tuple[str, str]:
     generate_name_of_conversation = merge_speakers_ids_to_one_string(speakers_ids, extantion)
