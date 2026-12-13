@@ -65,16 +65,43 @@ def create_conversations(
         target:Path, 
         data:Path, 
         n:int|None
-    ):
+    ) -> pd.DataFrame:
 
-    for conversation, _ in a_u.give_conv_from_vari_test2_txt(source, target, data, n, conv_config):
+    df = pd.DataFrame({
+        "score": pd.Series(dtype="float64"),
+        "enroll": pd.Series(dtype="string"),
+        "target": pd.Series(dtype="string"),
+        "mixed": pd.Series(dtype="string"),
+        "diarization_log": pd.Series(dtype="string"),
+    })
+
+    for idx, (conversation, _, veri_test2_model) in enumerate(a_u.give_conv_from_vari_test2_txt(source, target, data, n, conv_config)):
+        conversation.path = conversation.path.with_name(f"{idx}_{conversation.path.name}")
+        conversation.path_to_diarization_log = conversation.path.with_name(f"{idx}_{conversation.path_to_diarization_log.name}")
+        
         AudioSamples.write(conversation)
-        print(f"save audio: {conversation.path}")
-    
         a_u.save_diarization_log(conversation.diarization_log, conversation.path_to_diarization_log)
-        print(f"save log of diarization: {conversation.path_to_diarization_log}")
-    
+        df.loc[len(df)] = [
+            veri_test2_model.score, 
+            veri_test2_model.file1,
+            veri_test2_model.file2,
+            conversation.path,
+            conversation.path_to_diarization_log
+        ]
 
-if __name__ == "__main__":
-    source, target, data, n = arg_parse()
-    create_conversations(source, target, data, n)
+    return df
+
+
+source, target, data, n = arg_parse()
+
+print(f"Conversation config: \n{vars(conv_config)} ", end="\n\n")
+
+print("Start generation of conversations from VeriTest2...")
+
+df = create_conversations(source, target, data, n)
+    
+print("Generation was completed successfully", end="\n\n")
+
+target = target / Path("mixing_log.csv")
+df.to_csv(target)
+print(f"Output log: {str(target)}", end="\n\n")
