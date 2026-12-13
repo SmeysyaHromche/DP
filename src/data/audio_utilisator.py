@@ -461,7 +461,7 @@ def join_to_samples(audioSamples1:AudioSamples, audioSamples2:AudioSamples, path
         
         return np.pad(data, (0, missing_len))
     
-    check_two_samples(audioSamples1, audioSamples2)
+    assert_check_two_samples(audioSamples1, audioSamples2)
 
     new_audio_len = max(audioSamples1.data.shape[0], audioSamples2.data.shape[0])
     new_audio_sr = audioSamples1.sr
@@ -478,7 +478,7 @@ def join_to_samples(audioSamples1:AudioSamples, audioSamples2:AudioSamples, path
 
     return AudioSamples(new_data, new_audio_sr, path)
 
-def check_two_samples(audioSamples1:AudioSamples, audioSamples2:AudioSamples) -> None:
+def assert_check_two_samples(audioSamples1:AudioSamples, audioSamples2:AudioSamples) -> None:
     assert audioSamples1 is not None and audioSamples1.is_correct_not_empty_sample()
     assert audioSamples2 is not None and audioSamples2.is_correct_not_empty_sample()
     assert audioSamples1.sr == audioSamples2.sr
@@ -494,7 +494,7 @@ def check_list_of_samples(samples:list[AudioSamples]) -> None:
         for j, sp2 in enumerate(samples):
             if i == j:
                 continue
-            check_two_samples(sp1, sp2)
+            assert_check_two_samples(sp1, sp2)
 
 
 def find_another_sample_of_speaker(speaker_id: SpeakerSpeachId, dir_with_data: Path, extantion:str="wav") -> Path | None:

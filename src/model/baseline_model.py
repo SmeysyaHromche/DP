@@ -19,7 +19,7 @@ class BaseLineModel:
 
 
     def score_two_speakers_samples(self, speaker_speach_a:AudioSamples, speaker_speach_b:AudioSamples) -> float:
-        assert audio_utilisator.check_two_samples(speaker_speach_a, speaker_speach_b)
+        audio_utilisator.assert_check_two_samples(speaker_speach_a, speaker_speach_b)
 
         pcm_a = torch.from_numpy(speaker_speach_a.data).float().unsqueeze(0)
         emb_a = self.model.extract_embedding_from_pcm(pcm_a, speaker_speach_a.sr)

@@ -1,0 +1,122 @@
+from pathlib import Path
+from src.data import AudioSamples, audio_utilisator, SpeakerSpeachId
+from src.model import BaseLineModel
+
+import argparse
+import pandas as pd
+import json
+
+def arg_parse() -> tuple[Path, Path, int]:
+    parser = argparse.ArgumentParser(description="File processing script")
+
+    parser.add_argument(
+        "-f", "--source",
+        type=Path,
+        required=True,
+        help="Path to the source file"
+    )
+
+    parser.add_argument(
+        "-t", "--target",
+        type=Path,
+        required=True,
+        help="Path to the target directory"
+    )
+
+    parser.add_argument(
+        "-d", "--data",
+        type=Path,
+        required=True,
+        help="Path to the data directory"
+    )
+
+    parser.add_argument(
+        "-n",
+        type=int,
+        default=None,
+        help="Optional integer parameter"
+    )
+
+    args = parser.parse_args()
+
+    source = args.source
+    target = args.target
+    data = args.data
+    n = args.n
+
+    if not source.is_file():
+        parser.error(f"Source file does not exist: {source}")
+
+    target.mkdir(parents=True, exist_ok=True)
+
+    return source, target, data, n
+
+# TODO: orig indexes
+def veri_one_to_custom_diarization(df_source: pd.DataFrame, path_to_data:Path, n:int|None) -> pd.DataFrame:
+    df_source = df_source if n is None else df_source.sample(n=n)
+
+    model = BaseLineModel()
+    scores = pd.DataFrame({
+        "enroll": pd.Series(dtype="string"),
+        "target": pd.Series(dtype="string"),
+        "mixed": pd.Series(dtype="string"),
+        "orig_score": pd.Series(dtype="float64"),
+        "score": pd.Series(dtype="float64"),
+        "speaker_with_max_score": pd.Series(dtype="string"),
+        "max_score": pd.Series(dtype="float64")
+    })
+
+    for _, row in df_source.iterrows():
+        orig_score, enroll, target, mixed, diarization_log = row[["score", "enroll", "target", "mixed", "diarization_log"]]
+        enroll = path_to_data / Path(enroll)
+        target = path_to_data / Path(target)
+        mixed = Path(mixed)
+        diarization_log = Path(diarization_log)
+
+        enroll_speach = AudioSamples.load(enroll)
+
+        target_speach = AudioSamples.load(target)
+        with open(diarization_log, "r", encoding="utf-8") as f:
+            diarization_log = json.load(f)
+        target_speach_id = SpeakerSpeachId(target)
+
+        cleaned_speach = audio_utilisator.clean_conversation_from_overleap(target_speach, diarization_log)
+        speaches = audio_utilisator.split_conversation_by_speakers(cleaned_speach)
+
+        max_score = float("-inf")
+        speaker_with_max_score = ""
+        target_speaker_score = 0.0
+
+        for speach in speaches:
+            score = model.score_two_speakers_samples(enroll_speach, speaches[speach])
+            if max_score < score:
+                max_score = score
+                speaker_with_max_score = speach
+            if target_speach_id.get() == speach:
+                target_speaker_score = score
+        scores.loc[len(scores)] = [
+            str(enroll), 
+            str(target),
+            str(mixed), 
+            orig_score, 
+            target_speaker_score, 
+            speaker_with_max_score, 
+            max_score
+        ]
+
+    return scores
+
+source, target, data, n = arg_parse()
+
+veri_test2_mixed = audio_utilisator.read_mixed_csv(source)
+
+print("Start verification ...", end="\n\n")
+
+
+scores = veri_one_to_custom_diarization(veri_test2_mixed, data, n)
+
+print("Verification was completed successfully", end="\n\n")
+
+target = target / Path("veri_one_to_custom_diarization.csv")
+scores.to_csv(target)
+print(f"Output log: {str(target)}", end="\n\n")
