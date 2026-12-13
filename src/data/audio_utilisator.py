@@ -198,6 +198,8 @@ def save_diarization_log(diarization_log: dict[str, object], path:Path):
     with open(path, mode="w", encoding="utf-8") as f:
         json.dump(diarization_log, f, indent=2)
 
+def get_speaches_from_dir(dir:Path) -> list[SpeakerSpeachId]:
+    return [SpeakerSpeachId(p.resolve()) for p in dir.rglob("*.wav") if p.is_file()]
 
 def read_source_txt(path: str | Path) -> pd.DataFrame:
     return pd.read_csv(
@@ -230,7 +232,7 @@ def give_conv_from_vari_test2(
         conv_config:ConversationConfig=ConversationConfig(),
 ) -> Generator[tuple[AudioSamples, list[Path]], None, None]:
     df = df.sample(n=n_conv, replace=False) if n_conv is not None else df
-    speakers = [SpeakerSpeachId(p.resolve()) for p in dir_with_data.rglob("*.wav") if p.is_file()]
+    speakers = get_speaches_from_dir(dir_with_data)
 
     for _, row in df.iterrows():
         enroll_speach, speaker1_speach = row[["file1", "file2"]]
@@ -263,65 +265,6 @@ def give_conv_from_vari_test2(
         )
 
         yield conversation, speach_paths
-
-def give_conv_for_random_speaker_from_veri_test2_txt(
-        veri_test2_txt:Path,
-        output_dir:Path,
-        dir_with_data:Path, 
-        k_oponents:int=1,
-        include_trg:bool=False,
-        conv_config:ConversationConfig=ConversationConfig()
-    ) -> tuple[AudioSamples, list[str]] | None:
-    df_veri_test2 = read_source_txt(veri_test2_txt)
-    return give_conv_for_random_speaker_from_vari_test2(
-        output_dir=output_dir,
-        df_veri_test2=df_veri_test2,
-        dir_with_data=dir_with_data,
-        k_oponents=k_oponents,
-        include_trg=include_trg,
-        conv_config=conv_config
-    )
-
-def give_conv_for_random_speaker_from_vari_test2(
-        output_dir:Path,
-        df_veri_test2:pd.DataFrame,
-        dir_with_data:Path, 
-        k_oponents:int=1,
-        include_trg:bool=False,
-        conv_config:ConversationConfig=ConversationConfig()
-    ) -> tuple[AudioSamples, list[str]]  | None:
-    
-    random_speaker_id = SpeakerSpeachId(df_veri_test2["file1"].sample(n=1).iloc[0])
-    
-    speakers_for_conv = give_oponents_for_speaker(
-        trg_speaker_id=random_speaker_id, 
-        k=k_oponents, 
-        df=df_veri_test2,
-        include_trg=include_trg
-    )
-    speakers_for_conv.append(random_speaker_id)
-    speakers_for_conv = [dir_with_data / Path(speaker_id.get()) for speaker_id in speakers_for_conv]
-    samples_of_speakers_for_conv = AudioSamples.load_all_from_list(speakers_for_conv)
-
-    speakers_ids = []
-    for sample in samples_of_speakers_for_conv:
-        sample.id = SpeakerSpeachId(str(Path(*Path(sample.path).parts[-3:])))
-        speakers_ids.append(sample.id)
-    
-    output_path, output_diarization_log_path = create_audio_and_diarization_log_paths_based_on_speakers(output_dir, speakers_ids)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_diarization_log_path.parent.mkdir(parents=True, exist_ok=True)
-
-    conv_config = ConversationConfig(overleap_probability=0.45)
-
-    conversation = generate_simulation_of_conversaion(
-        samples_of_speakers_for_conv,
-        output_path, 
-        output_diarization_log_path,
-        conv_config
-    )
-
-    return conversation, speakers_for_conv
 
 def create_audio_and_diarization_log_paths_based_on_speakers(output_dir:Path, speakers_ids:list[SpeakerSpeachId], extantion:str="wav") -> tuple[str, str]:
     generate_name_of_conversation = merge_speakers_ids_to_one_string(speakers_ids, extantion)
@@ -359,35 +302,6 @@ def give_speakers_speachs_for_conv(
     selected_speakers_speaches.append(speaker1_speach)
 
     return selected_speakers_speaches
-
-def give_oponents_for_speaker(
-        trg_speaker_id: SpeakerSpeachId,
-        path_to_source: str | Path=None,
-        k: int = 1,
-        df: pd.DataFrame | None = None,
-        include_trg: bool = False,
-    ) -> list[SpeakerSpeachId]:
-    if k < 1:
-        raise ValueError("k must be >= 1")
-
-    if df is None:
-        df = read_source_txt(path_to_source)
-
-    candidates = df.loc[df["file1"] == trg_speaker_id.get()]
-
-    if not include_trg:
-        candidates = candidates.loc[candidates["label"] != 1]
-
-    n = min(k, len(candidates))
-
-    selected = candidates.sample(n=n)
-
-    opponent_ids = [SpeakerSpeachId(value) for value in selected["file2"]]
-
-    if len(opponent_ids) < k:
-        print(f"Warning: requested {k} speakers, but found {len(opponent_ids)}")
-
-    return opponent_ids
 
 def generate_simulation_of_conversaion(
         speakers: list[AudioSamples], 
