@@ -1,6 +1,7 @@
 from .audio_samples import AudioSamples
 from .conversation_config import ConversationConfig
 from .speaker_id import SpeakerSpeachId
+from .veri_test2_model import VeriTest2Model
 from collections import defaultdict
 from pathlib import Path
 from typing import Generator
@@ -214,13 +215,27 @@ def read_source_txt(path: str | Path) -> pd.DataFrame:
         },
     )
 
+def read_mixed_csv(path: str | Path) -> pd.DataFrame:
+    return pd.read_csv(
+        path,
+        header=0,
+        usecols=["score", "enroll", "target", "mixed", "diarization_log"],
+        dtype={
+            "score": "float64",
+            "enroll": "string",
+            "target": "string",
+            "mixed": "string",
+            "diarization_log": "string",
+        },
+    )
+
 def give_conv_from_vari_test2_txt(
         veri_test2_txt:Path,
         trg_dir:Path,
         dir_with_data:Path,
         n_conv:int|None,
         conv_config:ConversationConfig=ConversationConfig()
-) -> Generator[tuple[AudioSamples, list[Path]], None, None]:
+) -> Generator[tuple[AudioSamples, list[Path], VeriTest2Model], None, None]:
     df = read_source_txt(veri_test2_txt)
     yield from give_conv_from_vari_test2(df, trg_dir, dir_with_data, n_conv, conv_config)
 
@@ -230,12 +245,13 @@ def give_conv_from_vari_test2(
         dir_with_data:Path,
         n_conv:int|None,
         conv_config:ConversationConfig=ConversationConfig(),
-) -> Generator[tuple[AudioSamples, list[Path]], None, None]:
+) -> Generator[tuple[AudioSamples, list[Path], VeriTest2Model], None, None]:
     df = df.sample(n=n_conv, replace=False) if n_conv is not None else df
     speakers = get_speaches_from_dir(dir_with_data)
 
     for _, row in df.iterrows():
-        enroll_speach, speaker1_speach = row[["file1", "file2"]]
+        score, enroll_speach, speaker1_speach = row[["label", "file1", "file2"]]
+        veri_test2_model = VeriTest2Model(score, enroll_speach, speaker1_speach)
         enroll_speach, speaker1_speach = SpeakerSpeachId(enroll_speach), SpeakerSpeachId(speaker1_speach)
 
         speakers_speaches_for_conv = give_speakers_speachs_for_conv(
@@ -264,7 +280,7 @@ def give_conv_from_vari_test2(
             conv_config
         )
 
-        yield conversation, speach_paths
+        yield conversation, speach_paths, veri_test2_model
 
 def create_audio_and_diarization_log_paths_based_on_speakers(output_dir:Path, speakers_ids:list[SpeakerSpeachId], extantion:str="wav") -> tuple[str, str]:
     generate_name_of_conversation = merge_speakers_ids_to_one_string(speakers_ids, extantion)
