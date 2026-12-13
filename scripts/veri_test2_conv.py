@@ -6,21 +6,6 @@ import pandas as pd
 import random
 import src.data.audio_utilisator as a_u
 
-_conv_config = ConversationConfig(
-    k_oponents=2,
-    include_trg=False,
-
-    overleap_probability=0.75,
-    overleap_percnet_start=0.15,
-    overleap_percent_end=0.45,
-
-    overleap_gammavariate_alpha=2.0,
-    overleap_gammavariate_beta=0.07,
-
-    speaker_duration_mu=0.5,
-    speaker_duration_sigma=0.65
-)
-
 conv_config = ConversationConfig(
     k_oponents=2,
     include_trg=False,

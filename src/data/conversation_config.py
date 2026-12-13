@@ -1,6 +1,6 @@
 class ConversationConfig:
     def __init__(self, 
-        k_oponents:int=1,
+        k_oponents:int=2,
         include_trg:bool=False,
         overleap_probability:float=0.25, 
         overleap_percnet_start:float=0.05,
