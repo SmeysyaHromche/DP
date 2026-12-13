@@ -75,12 +75,13 @@ def veri_one_to_custom_diarization(df_source: pd.DataFrame, path_to_data:Path, n
 
         enroll_speach = AudioSamples.load(enroll)
 
-        target_speach = AudioSamples.load(target)
+        mixed_speach = AudioSamples.load(mixed)
+
         with open(diarization_log, "r", encoding="utf-8") as f:
             diarization_log = json.load(f)
         target_speach_id = SpeakerSpeachId(target)
 
-        cleaned_speach = audio_utilisator.clean_conversation_from_overleap(target_speach, diarization_log)
+        cleaned_speach = audio_utilisator.clean_conversation_from_overleap(mixed_speach, diarization_log)
         speaches = audio_utilisator.split_conversation_by_speakers(cleaned_speach)
 
         max_score = float("-inf")
