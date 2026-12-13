@@ -78,11 +78,11 @@ class AudioSamples:
     @staticmethod
     def load(path_to_audio:str) -> AudioSamples | None:
         if u.is_empty_str(path_to_audio):
-            return None
+            raise ValueError("Path to file is empty!")
         
         _path = Path(path_to_audio)
         if not _path.exists() or not _path.is_file():
-            return None
+            raise ValueError(f"Path {_path} dont exist")
 
         data, sr = sf.read(_path)
 
