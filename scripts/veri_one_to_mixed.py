@@ -1,0 +1,95 @@
+from pathlib import Path
+from src.data import audio_utilisator
+from src.model import BaseLineModel
+
+import argparse
+import pandas as pd
+
+def arg_parse() -> tuple[Path, Path, int]:
+    parser = argparse.ArgumentParser(description="File processing script")
+
+    parser.add_argument(
+        "-f", "--source",
+        type=Path,
+        required=True,
+        help="Path to the source file"
+    )
+
+    parser.add_argument(
+        "-t", "--target",
+        type=Path,
+        required=True,
+        help="Path to the target directory"
+    )
+
+    parser.add_argument(
+        "-d", "--data",
+        type=Path,
+        required=True,
+        help="Path to the data directory"
+    )
+
+    parser.add_argument(
+        "-n",
+        type=int,
+        default=None,
+        help="Optional integer parameter"
+    )
+
+    args = parser.parse_args()
+
+    source = args.source
+    target = args.target
+    data = args.data
+    n = args.n
+
+    if not source.is_file():
+        parser.error(f"Source file does not exist: {source}")
+
+    target.mkdir(parents=True, exist_ok=True)
+
+    return source, target, data, n
+
+# TODO: orig indexes
+def veri_one_to_mixed(df_source: pd.DataFrame, path_to_data:Path, n:int|None) -> pd.DataFrame:
+    df_source = df_source if n is None else df_source.sample(n=n)
+
+    model = BaseLineModel()
+    scores = pd.DataFrame({
+        "enroll": pd.Series(dtype="string"),
+        "target": pd.Series(dtype="string"),
+        "orig_score": pd.Series(dtype="float64"),
+        "mixed": pd.Series(dtype="string"),
+        "score": pd.Series(dtype="float64")
+    })
+
+    for _, row in df_source.iterrows():
+        orig_score, enroll, target, mixed = row[["score", "enroll", "target", "mixed"]]
+        enroll = path_to_data / Path(enroll)
+        target = path_to_data / Path(target)
+        mixed = Path(mixed)
+
+        score = model.score_two_speakers(enroll, mixed)
+        scores.loc[len(scores)] = [
+            str(enroll), 
+            str(target), 
+            orig_score,
+            str(mixed), 
+            score
+        ]
+
+    return scores
+
+source, target, data, n = arg_parse()
+
+veri_test2_mixed = audio_utilisator.read_mixed_csv(source)
+
+print("Start verification ...", end="\n\n")
+
+scores = veri_one_to_mixed(veri_test2_mixed, data, n)
+
+print("Verification was completed successfully", end="\n\n")
+
+target = target / Path("veri_one_to_mixed.csv")
+scores.to_csv(target)
+print(f"Output log: {str(target)}", end="\n\n")
