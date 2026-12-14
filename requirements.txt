@@ -1,16 +1,18 @@
 # =========================
+# Python 3.10
 # PyTorch — CPU only
 # =========================
 --extra-index-url https://download.pytorch.org/whl/cpu
 
-torch==2.7.1+cpu
-torchaudio==2.7.1+cpu
+torch==2.1.1+cpu
+torchaudio==2.1.1+cpu
+torchvision==0.16.1+cpu
 
 
 # =========================
 # Core scientific stack
 # =========================
-numpy
+numpy==1.26.4
 scipy
 pandas
 scikit-learn
@@ -30,6 +32,8 @@ PyYAML
 tqdm
 onnxruntime
 pydantic
+accelerate==1.6.0
+
 
 # =========================
 # Visualization / experiments
@@ -44,6 +48,12 @@ tensorboard
 jupyter
 ipykernel
 
+# =========================
+# Hugging Face dependencies
+# =========================
+transformers==4.49.0
+peft==0.14.0
+accelerate==1.6.0
 
 # =========================
 # WeSpeaker

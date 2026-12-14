@@ -1,0 +1,26 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Debug",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "scripts.veri_one_to_custom_diarization",
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "env": {
+                "PYTHONPATH": "${workspaceFolder}"
+            },
+            "args": [
+                "-f",
+                "/home/xkukht01/Dev/DP/test_data/mixing_log.csv",
+                "-t",
+                "/home/xkukht01/Dev/DP/test_2",
+                "-d",
+                "/home/xkukht01/Dev/DP/.data/wav",
+                "-n",
+                "5"
+            ]
+        }
+    ]
+}

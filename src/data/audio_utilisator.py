@@ -293,7 +293,8 @@ def create_audio_and_diarization_log_paths_based_on_speakers(output_dir:Path, sp
 def merge_speakers_ids_to_one_string(speakers_ids:list[SpeakerSpeachId], extantion:str="wav") -> str:
     merge = ""
     for speaker_id in speakers_ids:
-        merge = f"{merge}_speaker_{speaker_id.id}_{speaker_id.session}_{speaker_id.audio.replace(f".{extantion}", "")}_"
+        audio_name = speaker_id.audio.replace(f".{extantion}", "")
+        merge = f"{merge}_speaker_{speaker_id.id}_{speaker_id.session}_{audio_name}_"
     return merge
 
 def give_speakers_speachs_for_conv(
