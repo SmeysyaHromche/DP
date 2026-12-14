@@ -63,21 +63,22 @@ def veri_one_to_custom_diarization(df_source: pd.DataFrame, path_to_data:Path, n
         "orig_score": pd.Series(dtype="float64"),
         "score": pd.Series(dtype="float64"),
         "speaker_with_max_score": pd.Series(dtype="string"),
-        "max_score": pd.Series(dtype="float64")
+        "max_score": pd.Series(dtype="float64"),
+        "diarization_log": pd.Series(dtype="string")
     })
 
     for _, row in df_source.iterrows():
-        orig_score, enroll, target, mixed, diarization_log = row[["score", "enroll", "target", "mixed", "diarization_log"]]
+        orig_score, enroll, target, mixed, path_to_diarization_log = row[["score", "enroll", "target", "mixed", "diarization_log"]]
         enroll = path_to_data / Path(enroll)
         target = path_to_data / Path(target)
         mixed = Path(mixed)
-        diarization_log = Path(diarization_log)
+        path_to_diarization_log = Path(path_to_diarization_log)
 
         enroll_speach = AudioSamples.load(enroll)
 
         mixed_speach = AudioSamples.load(mixed)
 
-        with open(diarization_log, "r", encoding="utf-8") as f:
+        with open(path_to_diarization_log, "r", encoding="utf-8") as f:
             diarization_log = json.load(f)
         target_speach_id = SpeakerSpeachId(target)
 
@@ -102,7 +103,8 @@ def veri_one_to_custom_diarization(df_source: pd.DataFrame, path_to_data:Path, n
             orig_score, 
             target_speaker_score, 
             speaker_with_max_score, 
-            max_score
+            max_score,
+            str(path_to_diarization_log)
         ]
 
     return scores
