@@ -6,11 +6,11 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Generator
 import copy
+import math
 import numpy as np
 import pandas as pd
 import random
 import json
-import numpy as np
 
 
 def split_conversation_by_speakers(samples: AudioSamples, diarization_log: dict[str, object] | None = None) -> dict[str, AudioSamples]:
@@ -321,20 +321,45 @@ def give_speakers_speachs_for_conv(
     return selected_speakers_speaches
 
 def generate_simulation_of_conversaion(
-        speakers: list[AudioSamples], 
-        path:str, 
-        output_diarization_log_path:str,
-        conv_config: ConversationConfig = ConversationConfig()
-    ) -> AudioSamples | None:
-    assert path
-    assert conv_config and isinstance(conv_config, ConversationConfig)
-    check_list_of_samples(speakers)
+    speakers: list[AudioSamples],
+    path: str,
+    output_diarization_log_path: str,
+    conv_config: ConversationConfig | None = None,
+) -> AudioSamples | None:
 
     if not speakers:
-        return None, []
+        return None
+
+    if conv_config is None:
+        conv_config = ConversationConfig()
+
+    assert path
+    assert isinstance(conv_config, ConversationConfig)
+
+    check_list_of_samples(speakers)
+
     sr = speakers[0].sr
 
-    # (start_sample, audio)
+    # Validate input audio
+    if sr <= 0 or any(sp.sr != sr for sp in speakers):
+        raise ValueError("Invalid or inconsistent sample rates")
+
+    if any(sp.data.ndim != 1 for sp in speakers):
+        raise ValueError("Only mono audio is supported")
+
+    rng = random.Random(conv_config.random_seed)
+
+    speaker_ids = [sp.id.get() for sp in speakers]
+
+    if len(set(speaker_ids)) != len(speaker_ids):
+        raise ValueError("Speaker IDs must be unique")
+
+    pointers = {speaker_id: 0 for speaker_id in speaker_ids}
+
+    # Last end position of each speaker
+    speaker_end_times = {speaker_id: 0 for speaker_id in speaker_ids}
+
+    # (start_sample, audio_fragment, speaker_id)
     timeline = []
 
     actual_speaker = None
@@ -343,97 +368,145 @@ def generate_simulation_of_conversaion(
     current_time = 0
 
     while True:
-        available_speakers = [sp for sp in speakers if sp.pointer < len(sp.data)]
+        available_speakers = [
+            sp for sp in speakers
+            if pointers[sp.id.get()] < len(sp.data)
+        ]
 
         if not available_speakers:
             break
 
-        if successor_speaker in available_speakers:
+        # Select current speaker
+        if any(sp is successor_speaker for sp in available_speakers):
             actual_speaker = successor_speaker
         else:
-            candidates = [sp for sp in available_speakers if sp is not actual_speaker]
+            candidates = [
+                sp for sp in available_speakers
+                if sp is not actual_speaker
+            ]
 
-            actual_speaker = random.choice(candidates if candidates else available_speakers)
+            actual_speaker = rng.choice(candidates if candidates else available_speakers)
 
-        candidates = [sp for sp in available_speakers if sp is not actual_speaker]
-        successor_speaker = random.choice(candidates) if candidates else None
+        # Select next speaker
+        candidates = [
+            sp for sp in available_speakers
+            if sp is not actual_speaker
+        ]
+
+        successor_speaker = rng.choice(candidates) if candidates else None
+
+        speaker_id = actual_speaker.id.get()
+
+        # Generate turn duration
         actual_speak_window_duration = int(
-            random.lognormvariate(
-                mu=conv_config.speaker_duration_mu, 
+            rng.lognormvariate(
+                mu=conv_config.speaker_duration_mu,
                 sigma=conv_config.speaker_duration_sigma
             ) * sr
         )
 
-        remaining = len(actual_speaker.data) - actual_speaker.pointer
+        remaining = len(actual_speaker.data) - pointers[speaker_id]
 
         window_size = min(max(1, actual_speak_window_duration), remaining)
 
-        start = actual_speaker.pointer
+        start = pointers[speaker_id]
         end = start + window_size
 
         fragment = actual_speaker.data[start:end].copy()
 
-        timeline.append((current_time, fragment, actual_speaker.id))
+        # Prevent speaker self-overlap
+        current_time = max(current_time, speaker_end_times[speaker_id])
 
-        actual_speaker.pointer = end
+        timeline.append((current_time, fragment, speaker_id))
+
+        pointers[speaker_id] = end
 
         fragment_end = current_time + window_size
 
+        speaker_end_times[speaker_id] = fragment_end
+
         if successor_speaker is not None:
 
-            if random.random() < conv_config.overleap_probability:
+            if rng.random() < conv_config.overleap_probability:
 
-                overlap_percent = random.uniform(
+                overlap_percent = rng.uniform(
                     conv_config.overleap_percnet_start,
                     conv_config.overleap_percent_end
                 )
 
                 overlap_duration = int(window_size * overlap_percent)
 
-                #overlap_duration = min(overlap_duration, int(2 * sr))
+                successor_remaining = (
+                    len(successor_speaker.data)
+                    - pointers[successor_speaker.id.get()]
+                )
 
-                current_time = (fragment_end - overlap_duration)
+                overlap_duration = min(overlap_duration, successor_remaining)
 
-            else:  # or pause
+                current_time = fragment_end - overlap_duration
+
+            else:
+                # Generate pause
                 pause_duration = int(
-                    random.gammavariate(
-                        alpha=conv_config.overleap_gammavariate_alpha, 
+                    rng.gammavariate(
+                        alpha=conv_config.overleap_gammavariate_alpha,
                         beta=conv_config.overleap_gammavariate_beta
                     ) * sr
                 )
 
-                current_time = fragment_end + pause_duration
+                current_time = max(speaker_end_times.values()) + pause_duration
 
         else:
             current_time = fragment_end
 
     if not timeline:
-        return None, []
+        return None
 
-    total_length = max(start + len(fragment) for start, fragment, _ in timeline)
+    total_length = max(
+        start + len(fragment)
+        for start, fragment, _ in timeline
+    )
 
     result = np.zeros(total_length, dtype=np.float32)
 
-    diarization_log = []
+    diarization = []
+
     for start, fragment, speaker_id in timeline:
+
         end = start + len(fragment)
+
         result[start:end] += fragment
-        diarization_log.append({"start": start / sr, "end": end / sr, "speaker_id": speaker_id.get()})
+
+        diarization.append({
+            "start": start / sr,
+            "end": end / sr,
+            "speaker_id": speaker_id
+        })
+
+    diarization.sort(
+        key=lambda x: (x["start"], x["end"])
+    )
+
+    active_speakers = list(dict.fromkeys(
+        segment["speaker_id"]
+        for segment in diarization
+    ))
 
     diarization_log = {
-        "speakers": [speaker.id.get() for speaker in speakers],
-        "diarization": diarization_log 
+        "speakers": active_speakers,
+        "diarization": diarization
     }
 
     peak = np.max(np.abs(result))
+
     if peak > 1.0:
         result /= peak
 
     return AudioSamples(
-        data=result, 
-        sr=sr, 
-        path=path, 
-        path_to_diarization_log=output_diarization_log_path, 
+        data=result,
+        sr=sr,
+        path=path,
+        path_to_diarization_log=output_diarization_log_path,
         diarization_log=diarization_log
     )
 

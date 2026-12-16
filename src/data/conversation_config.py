@@ -1,5 +1,6 @@
 class ConversationConfig:
-    def __init__(self, 
+    def __init__(self,
+        random_seed:int=42, 
         k_oponents:int=2,
         include_trg:bool=False,
         overleap_probability:float=0.25, 
@@ -10,6 +11,8 @@ class ConversationConfig:
         speaker_duration_mu:float=1.0,
         speaker_duration_sigma:float=0.85
     ):
+        self.random_seed = random_seed
+        
         self.k_opponents = k_oponents
         
         self.include_trg = include_trg
