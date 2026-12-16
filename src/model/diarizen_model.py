@@ -2,7 +2,7 @@ from diarizen.pipelines.inference import DiariZenPipeline
 from pathlib import Path
 
 class DiarizenModel:
-    DEFAULT_PRETRAINED_ID = "BUT-FIT/diarizen-wavlm-large-s80-md"
+    DEFAULT_PRETRAINED_ID = "BUT-FIT/diarizen-wavlm-base-s80-md"
 
     def __init__(self, pretrained_id:str=DEFAULT_PRETRAINED_ID):
         self.diar_pipeline = DiariZenPipeline.from_pretrained(pretrained_id)

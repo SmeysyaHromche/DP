@@ -34,14 +34,14 @@ def arg_parse() -> tuple[Path, Path, int]:
         "-l", "--log",
         type=Path,
         default=None,
-        help="Path to the diarizen files"
+        help="Path to save the diarizen files"
     )
 
     parser.add_argument(
         "-n",
         type=int,
         default=None,
-        help="Optional integer parameter"
+        help="Number of verification from the source file"
     )
 
     args = parser.parse_args()
@@ -60,13 +60,18 @@ def arg_parse() -> tuple[Path, Path, int]:
     return source, target, data, log, n
 
 # TODO: orig indexes
-def veri_one_to_custom_diarization(df_source: pd.DataFrame, path_to_data:Path, path_to_diariz_logs:str|None, n:int|None) -> pd.DataFrame:
+def veri_one_to_custom_diarization(
+    df_source: pd.DataFrame,
+    path_to_data: Path,
+    path_to_diariz_logs: Path | str | None,
+    n: int | None
+) -> pd.DataFrame:
+
     df_source = df_source if n is None else df_source.sample(n=n)
-    path_to_diariz_logs = Path(path_to_diariz_logs) if path_to_diariz_logs is not None else None
 
     diarizen_model = DiarizenModel()
     veri_model = BaseLineModel()
-    
+
     scores = pd.DataFrame({
         "enroll": pd.Series(dtype="string"),
         "mixed": pd.Series(dtype="string"),
@@ -76,16 +81,32 @@ def veri_one_to_custom_diarization(df_source: pd.DataFrame, path_to_data:Path, p
         "diarization_log": pd.Series(dtype="string")
     })
 
+    path_to_diariz_logs = Path(path_to_diariz_logs) if path_to_diariz_logs is not None else None
+
+    if path_to_diariz_logs is not None:
+        path_to_diariz_logs.mkdir(parents=True, exist_ok=True)
+
     for _, row in df_source.iterrows():
         orig_score, enroll, mixed = row[["score", "enroll", "mixed"]]
+
         enroll = path_to_data / Path(enroll)
         mixed = Path(mixed)
-        enroll_speach = AudioSamples.load(enroll)
 
+        enroll_speach = AudioSamples.load(enroll)
         mixed_speach = AudioSamples.load(mixed)
 
         diarization_log = diarizen_model(mixed)
+
+        path_to_diariz_log = None
+
+        if path_to_diariz_logs is not None:
+            path_to_diariz_log = path_to_diariz_logs / mixed.with_suffix(".json").name
+
+            with path_to_diariz_log.open("w", encoding="utf-8") as f:
+                json.dump(diarization_log, f, indent=4, ensure_ascii=False)
+
         cleaned_speach = audio_utilisator.clean_conversation_from_overleap(mixed_speach, diarization_log)
+
         speaches = audio_utilisator.split_conversation_by_speakers(cleaned_speach)
 
         max_score = float("-inf")
@@ -93,22 +114,20 @@ def veri_one_to_custom_diarization(df_source: pd.DataFrame, path_to_data:Path, p
 
         for speach in speaches:
             score = veri_model.score_two_speakers_samples(enroll_speach, speaches[speach])
+
             if max_score < score:
                 max_score = score
                 speaker_with_max_score = speach
 
-        path_to_diariz_log = path_to_diariz_logs / Path(mixed.name).with_suffix(".json") if path_to_diariz_logs is not None else ""
-        if path_to_diariz_log:
-            with path_to_diariz_log.open("w", encoding="utf-8") as f:
-                json.dump(diarization_log, f, indent=4, ensure_ascii=False)
-        
         scores.loc[len(scores)] = [
             str(enroll),
-            str(mixed), 
-            orig_score, 
-            speaker_with_max_score, 
+            str(mixed),
+            orig_score,
+            speaker_with_max_score,
             max_score,
             str(path_to_diariz_log)
+            if path_to_diariz_log is not None
+            else "",
         ]
 
     return scores
