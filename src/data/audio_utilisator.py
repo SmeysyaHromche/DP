@@ -298,27 +298,37 @@ def merge_speakers_ids_to_one_string(speakers_ids:list[SpeakerSpeachId], extanti
     return merge
 
 def give_speakers_speachs_for_conv(
-        enroll_speach: SpeakerSpeachId,
-        speaker1_speach: SpeakerSpeachId,
-        speakers_speaches: list[SpeakerSpeachId],
-        k_opponents: int = 2,
-        include_enroll:bool=False
-    ) -> list[SpeakerSpeachId]:
+    enroll_speach: SpeakerSpeachId,
+    speaker1_speach: SpeakerSpeachId,
+    speakers_speaches: list[SpeakerSpeachId],
+    k_opponents: int = 2,
+    include_enroll: bool = False
+) -> list[SpeakerSpeachId]:
+
     if k_opponents < 2:
-        raise ValueError("k must be >= 1")
+        raise ValueError("k_opponents must be >= 2")
 
-    exluced_speakers_speaches = [speaker1_speach]
-    if not include_enroll:  # TODO: insert enroll by hand
-        exluced_speakers_speaches.append(enroll_speach)
-    
-    exluced_speakers_speaches = set(exluced_speakers_speaches)
+    excluded_ids = {speaker1_speach.id}
 
-    available_speakers_speaches = [x for x in speakers_speaches if x.id not in exluced_speakers_speaches]
+    if not include_enroll:
+        excluded_ids.add(enroll_speach.id)
 
-    selected_speakers_speaches = random.sample(available_speakers_speaches, k=k_opponents-1)
-    selected_speakers_speaches.append(speaker1_speach)
+    speeches_by_speaker = defaultdict(list)
 
-    return selected_speakers_speaches
+    for speech in speakers_speaches:
+        if speech.id not in excluded_ids:
+            speeches_by_speaker[speech.id].append(speech)
+
+    selected_ids = random.sample(list(speeches_by_speaker.keys()), k=k_opponents - 1)
+
+    selected_speeches = [
+        random.choice(speeches_by_speaker[speaker_id])
+        for speaker_id in selected_ids
+    ]
+
+    selected_speeches.append(speaker1_speach)
+
+    return selected_speeches
 
 def generate_simulation_of_conversaion(
     speakers: list[AudioSamples],
