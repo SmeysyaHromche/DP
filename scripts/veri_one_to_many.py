@@ -66,7 +66,15 @@ def veri_one_to_many(df_source: pd.DataFrame, path_to_data:Path, n:int|None) -> 
         "max_score": pd.Series(dtype="float64")
     })
 
-    for _, row in df_source.iterrows():
+    max_id_iteration = len(df_source)
+
+    for actual_id_iteration, (_, row) in enumerate(df_source.iterrows(), start=1):
+        print(
+            f"\r{actual_id_iteration}/{max_id_iteration}",
+            end="",
+            flush=True
+        )
+        
         orig_score, enroll, target, mixed, diarization_log = row[["score", "enroll", "target", "mixed", "diarization_log"]]
         enroll = path_to_data / Path(enroll)
         target = path_to_data / Path(target)

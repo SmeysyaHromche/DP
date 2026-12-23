@@ -86,7 +86,15 @@ def veri_one_to_custom_diarization(
     if path_to_diariz_logs is not None:
         path_to_diariz_logs.mkdir(parents=True, exist_ok=True)
 
-    for _, row in df_source.iterrows():
+    max_id_iteration = len(df_source)
+
+    for actual_id_iteration, (_, row) in enumerate(df_source.iterrows(), start=1):
+        print(
+            f"\r{actual_id_iteration}/{max_id_iteration}",
+            end="",
+            flush=True
+        )
+        
         orig_score, enroll, mixed = row[["score", "enroll", "mixed"]]
 
         enroll = path_to_data / Path(enroll)
