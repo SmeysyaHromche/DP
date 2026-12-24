@@ -1,5 +1,7 @@
 from diarizen.pipelines.inference import DiariZenPipeline
 from pathlib import Path
+from contextlib import redirect_stdout, redirect_stderr
+import os
 import torch
 
 class DiarizenModel:
@@ -14,7 +16,9 @@ class DiarizenModel:
         self.diar_pipeline.to(device)
         
     def __call__(self, path: Path | str) -> dict:
-        result = self.diar_pipeline(str(path))
+        with open(os.devnull, "w") as f:
+            with redirect_stdout(f), redirect_stderr(f):
+                result = self.diar_pipeline(str(path))
 
         diarization = [
             {
