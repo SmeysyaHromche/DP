@@ -3,7 +3,6 @@ from src.data import AudioSamples, ConversationConfig
 
 import argparse
 import pandas as pd
-import random
 import src.data.audio_utilisator as a_u
 
 conv_config = ConversationConfig(
@@ -15,7 +14,7 @@ conv_config = ConversationConfig(
     overleap_percent_end=0.30,
 )
 
-def arg_parse() -> tuple[Path, Path, int]:
+def arg_parse() -> tuple[Path, Path, Path, int, str]:
     parser = argparse.ArgumentParser(description="File processing script")
 
     parser.add_argument(
@@ -61,11 +60,11 @@ def arg_parse() -> tuple[Path, Path, int]:
     return source, target, data, n
 
 def create_conversations(
-        source:Path, 
-        target:Path, 
-        data:Path, 
-        n:int|None
-    ) -> pd.DataFrame:
+    source:Path, 
+    target:Path, 
+    data:Path, 
+    n:int|None
+) -> pd.DataFrame:
 
     df = pd.DataFrame({
         "score": pd.Series(dtype="float64"),

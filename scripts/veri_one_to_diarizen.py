@@ -6,7 +6,7 @@ import argparse
 import json
 import pandas as pd
 
-def arg_parse() -> tuple[Path, Path, int]:
+def arg_parse() -> tuple[Path, Path, Path, int, str]:
     parser = argparse.ArgumentParser(description="File processing script")
 
     parser.add_argument(
@@ -44,6 +44,13 @@ def arg_parse() -> tuple[Path, Path, int]:
         help="Number of verification from the source file"
     )
 
+    parser.add_argument(
+        "-g", "--gpu",
+        type=str,
+        default=None,
+        help="ID of GPU device"
+    )
+
     args = parser.parse_args()
 
     source = args.source
@@ -51,26 +58,32 @@ def arg_parse() -> tuple[Path, Path, int]:
     data = args.data
     log = args.log
     n = args.n
+    gpu = args.gpu
 
     if not source.is_file():
         parser.error(f"Source file does not exist: {source}")
 
     target.mkdir(parents=True, exist_ok=True)
 
-    return source, target, data, log, n
+    return source, target, data, log, n, gpu
 
 # TODO: orig indexes
 def veri_one_to_custom_diarization(
     df_source: pd.DataFrame,
     path_to_data: Path,
     path_to_diariz_logs: Path | str | None,
-    n: int | None
+    n: int | None,
+    gpu: str | None
 ) -> pd.DataFrame:
 
     df_source = df_source if n is None else df_source.sample(n=n)
 
-    diarizen_model = DiarizenModel()
-    veri_model = BaseLineModel()
+    diarizen_model_device = gpu if gpu is not None else DiarizenModel.DEFAULT_MODEL_DEVICE
+    veri_model_device = gpu if gpu is not None else BaseLineModel.DEFAULT_MODEL_DEVICE
+
+    diarizen_model = DiarizenModel(model_device=diarizen_model_device)
+
+    veri_model = BaseLineModel(model_device=veri_model_device)
 
     scores = pd.DataFrame({
         "enroll": pd.Series(dtype="string"),
@@ -140,14 +153,14 @@ def veri_one_to_custom_diarization(
 
     return scores
 
-source, target, data, log, n = arg_parse()
+source, target, data, log, n, gpu = arg_parse()
 
 veri_test2_mixed = audio_utilisator.read_mixed_csv(source)
 
 print("Start verification ...", end="\n\n")
 
 
-scores = veri_one_to_custom_diarization(veri_test2_mixed, data, log, n)
+scores = veri_one_to_custom_diarization(veri_test2_mixed, data, log, n, gpu)
 
 print("Verification was completed successfully", end="\n\n")
 

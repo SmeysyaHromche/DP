@@ -1,12 +1,18 @@
 from diarizen.pipelines.inference import DiariZenPipeline
 from pathlib import Path
+import torch
 
 class DiarizenModel:
     DEFAULT_PRETRAINED_ID = "BUT-FIT/diarizen-wavlm-base-s80-md"
+    DEFAULT_MODEL_DEVICE = "cpu"
 
-    def __init__(self, pretrained_id:str=DEFAULT_PRETRAINED_ID):
+    def __init__(self, pretrained_id:str=DEFAULT_PRETRAINED_ID, model_device:str=DEFAULT_MODEL_DEVICE):
+        device = torch.device(model_device)
+
         self.diar_pipeline = DiariZenPipeline.from_pretrained(pretrained_id)
 
+        self.diar_pipeline.to(device)
+        
     def __call__(self, path: Path | str) -> dict:
         result = self.diar_pipeline(str(path))
 

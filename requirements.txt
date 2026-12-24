@@ -1,13 +1,12 @@
 # =========================
 # Python 3.10
-# PyTorch — CPU only
+# PyTorch — CPU + NVIDIA GPU
 # =========================
---extra-index-url https://download.pytorch.org/whl/cpu
+--extra-index-url https://download.pytorch.org/whl/cu121
 
-torch==2.1.1+cpu
-torchaudio==2.1.1+cpu
-torchvision==0.16.1+cpu
-
+torch==2.1.1+cu121
+torchaudio==2.1.1+cu121
+torchvision==0.16.1+cu121
 
 # =========================
 # Core scientific stack
@@ -17,13 +16,11 @@ scipy
 pandas
 scikit-learn
 
-
 # =========================
 # Audio
 # =========================
 soundfile
 librosa
-
 
 # =========================
 # Configs / utilities
@@ -32,15 +29,12 @@ PyYAML
 tqdm
 onnxruntime
 pydantic
-accelerate==1.6.0
-
 
 # =========================
 # Visualization / experiments
 # =========================
 matplotlib
 tensorboard
-
 
 # =========================
 # Jupyter / development

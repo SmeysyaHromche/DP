@@ -5,7 +5,7 @@ from src.model import BaseLineModel
 import argparse
 import pandas as pd
 
-def arg_parse() -> tuple[Path, Path, int]:
+def arg_parse() -> tuple[Path, Path, Path, int, str]:
     parser = argparse.ArgumentParser(description="File processing script")
 
     parser.add_argument(
@@ -36,24 +36,41 @@ def arg_parse() -> tuple[Path, Path, int]:
         help="Optional integer parameter"
     )
 
+    parser.add_argument(
+        "-g", "--gpu",
+        type=str,
+        default=None,
+        help="ID of GPU device"
+    )
+
     args = parser.parse_args()
 
     source = args.source
     target = args.target
     data = args.data
     n = args.n
+    gpu = args.gpu
 
     if not source.is_file():
         parser.error(f"Source file does not exist: {source}")
 
     target.mkdir(parents=True, exist_ok=True)
 
-    return source, target, data, n
+    return source, target, data, n, gpu
 
-def veri_one_to_one(df_source: pd.DataFrame, path_to_data:Path, n:int|None) -> pd.DataFrame:
+def veri_one_to_one(
+    df_source: pd.DataFrame, 
+    path_to_data:Path, 
+    n:int|None, 
+    gpu:str|None
+) -> pd.DataFrame:
+    
     df_source = df_source if n is None else df_source.sample(n=n)
-
-    model = BaseLineModel()
+    
+    device = gpu if gpu is not None else BaseLineModel.DEFAULT_MODEL_DEVICE
+    
+    model = BaseLineModel(model_device=device)
+    
     scores = pd.DataFrame({
         'enroll': pd.Series(dtype='string'),
         'target': pd.Series(dtype='string'),
@@ -79,13 +96,13 @@ def veri_one_to_one(df_source: pd.DataFrame, path_to_data:Path, n:int|None) -> p
 
     return scores
 
-source, target, data, n = arg_parse()
+source, target, data, n, gpu = arg_parse()
 
 veri_test2_list = audio_utilisator.read_source_txt(source)
 
 print("Start verification ...", end="\n\n")
 
-scores = veri_one_to_one(veri_test2_list, data, n)
+scores = veri_one_to_one(veri_test2_list, data, n, gpu)
 
 print("Verification was completed successfully", end="\n\n")
 
