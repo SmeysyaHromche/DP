@@ -2,6 +2,7 @@ from pathlib import Path
 from sklearn.metrics import det_curve, DetCurveDisplay
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 
 def compute_det_eer(
     labels: np.ndarray,
@@ -136,3 +137,27 @@ def plot_score_histogram(
     fig.tight_layout()
     fig.savefig(save_path, dpi=dpi, bbox_inches="tight")
     plt.close(fig)
+
+def load_scores(csv_path: str | Path) -> tuple[np.ndarray, np.ndarray]:
+    df = pd.read_csv(csv_path)
+
+    if "orig_score" not in df.columns:
+        raise ValueError(f"{csv_path}: missing column 'orig_score'")
+
+    if "max_score" in df.columns:
+        score_column = "max_score"
+    elif "score" in df.columns:
+        score_column = "score"
+    else:
+        raise ValueError(f"{csv_path}: missing 'max_score' or 'score'")
+
+    labels = pd.to_numeric(df["orig_score"], errors="raise").to_numpy(dtype=float)
+    scores = pd.to_numeric(df[score_column], errors="raise").to_numpy(dtype=float)
+
+    if not np.isfinite(labels).all() or not np.isfinite(scores).all():
+        raise ValueError(f"{csv_path}: labels and scores must be finite")
+
+    if set(np.unique(labels)) != {0, 1}:
+        raise ValueError(f"{csv_path}: orig_score must contain both 0 and 1")
+
+    return labels.astype(int), scores

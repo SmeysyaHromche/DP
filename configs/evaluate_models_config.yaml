@@ -1,0 +1,20 @@
+models:
+  One: /home/xkukht01/Dev/DP/.data/output/veri_one_to_one.csv
+  Mixed: /home/xkukht01/Dev/DP/.data/output/veri_one_to_mixed.csv
+
+print_results: true
+dpi: 300
+
+det_combined:
+  enabled: true
+  save_dir: /home/xkukht01/Dev/test/DP/.data/img
+
+det_individual:
+  enabled: true
+  save_dir: /home/xkukht01/Dev/test/DP/.data/img
+
+score_histogram:
+  enabled: true
+  save_dir: /home/xkukht01/Dev/test/DP/.data/img
+  bins: 50
+  density: true
