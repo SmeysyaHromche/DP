@@ -80,7 +80,9 @@ def veri_one_to_custom_diarization(
         "score": pd.Series(dtype="float64"),
         "speaker_with_max_score": pd.Series(dtype="string"),
         "max_score": pd.Series(dtype="float64"),
-        "diarization_log": pd.Series(dtype="string")
+        "diarization_log": pd.Series(dtype="string"),
+        "status": pd.Series(dtype="int64"),
+        "status_msg": pd.Series(dtype="string")
     })
 
     max_id_iteration = len(df_source)
@@ -114,12 +116,15 @@ def veri_one_to_custom_diarization(
         target_speaker_score = 0.0
 
         for speach in speaches:
-            score = model.score_two_speakers_samples(enroll_speach, speaches[speach])
+            score, status = model.score_two_speakers_samples(enroll_speach, speaches[speach])
+            status_msg = model.get_msg_of_status(status)
+
             if max_score < score:
                 max_score = score
                 speaker_with_max_score = speach
             if target_speach_id.get() == speach:
                 target_speaker_score = score
+
         scores.loc[len(scores)] = [
             str(enroll), 
             str(target),
@@ -128,7 +133,9 @@ def veri_one_to_custom_diarization(
             target_speaker_score, 
             speaker_with_max_score, 
             max_score,
-            str(path_to_diarization_log)
+            str(path_to_diarization_log),
+            status,
+            status_msg
         ]
 
     return scores

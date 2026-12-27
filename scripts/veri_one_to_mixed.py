@@ -76,7 +76,9 @@ def veri_one_to_mixed(
         "target": pd.Series(dtype="string"),
         "orig_score": pd.Series(dtype="float64"),
         "mixed": pd.Series(dtype="string"),
-        "score": pd.Series(dtype="float64")
+        "score": pd.Series(dtype="float64"),
+        "status": pd.Series(dtype="int64"),
+        "status_msg": pd.Series(dtype="string")
     })
 
     max_id_iteration = len(df_source)
@@ -93,13 +95,17 @@ def veri_one_to_mixed(
         target = path_to_data / Path(target)
         mixed = Path(mixed)
 
-        score = model.score_two_speakers(enroll, mixed)
+        score, status = model.score_two_speakers(enroll, mixed)
+        status_msg = model.get_msg_of_status(status)
+
         scores.loc[len(scores)] = [
             str(enroll), 
             str(target), 
             orig_score,
             str(mixed), 
-            score
+            score,
+            status,
+            status_msg
         ]
 
     return scores

@@ -79,7 +79,9 @@ def veri_one_to_many(
         "orig_score": pd.Series(dtype="float64"),
         "score": pd.Series(dtype="float64"),
         "speaker_with_max_score": pd.Series(dtype="string"),
-        "max_score": pd.Series(dtype="float64")
+        "max_score": pd.Series(dtype="float64"),
+        "status": pd.Series(dtype="int64"),
+        "status_msg": pd.Series(dtype="string")
     })
 
     max_id_iteration = len(df_source)
@@ -109,12 +111,16 @@ def veri_one_to_many(
 
         for speach in speaches:
             speach = path_to_data / Path(speach)
-            score = model.score_two_speakers(enroll, speach)
+            
+            score, status = model.score_two_speakers(enroll, speach)
+            status_msg = model.get_msg_of_status(status)
+
             if max_score < score:
                 max_score = score
                 speaker_with_max_score = speach
             if target_speach_id.get() == SpeakerSpeachId(speach).get():
                 target_speaker_score = score
+
         scores.loc[len(scores)] = [
             str(enroll), 
             str(target),
@@ -122,7 +128,9 @@ def veri_one_to_many(
             orig_score, 
             target_speaker_score, 
             speaker_with_max_score, 
-            max_score
+            max_score,
+            status,
+            status_msg
         ]
 
     return scores

@@ -72,10 +72,12 @@ def veri_one_to_one(
     model = BaseLineModel(model_device=device)
     
     scores = pd.DataFrame({
-        'enroll': pd.Series(dtype='string'),
-        'target': pd.Series(dtype='string'),
-        'orig_score': pd.Series(dtype='float64'),
-        'score': pd.Series(dtype='float64')
+        "enroll": pd.Series(dtype="string"),
+        "target": pd.Series(dtype="string"),
+        "orig_score": pd.Series(dtype="float64"),
+        "score": pd.Series(dtype="float64"),
+        "status": pd.Series(dtype="int64"),
+        "status_msg": pd.Series(dtype="string")
     })
 
     max_id_iteration = len(df_source)
@@ -91,8 +93,17 @@ def veri_one_to_one(
         enroll = path_to_data / Path(enroll)
         target = path_to_data / Path(target)
 
-        score = model.score_two_speakers(enroll, target)
-        scores.loc[len(scores)] = [str(enroll), str(target), orig_score, score]
+        score, status = model.score_two_speakers(enroll, target)
+        status_msg = model.get_msg_of_status(status)
+        
+        scores.loc[len(scores)] = [
+            str(enroll), 
+            str(target), 
+            orig_score, 
+            score, 
+            status, 
+            status_msg
+        ]
 
     return scores
 

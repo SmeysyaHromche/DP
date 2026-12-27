@@ -91,7 +91,9 @@ def veri_one_to_custom_diarization(
         "orig_score": pd.Series(dtype="float64"),
         "speaker_with_max_score": pd.Series(dtype="string"),
         "max_score": pd.Series(dtype="float64"),
-        "diarization_log": pd.Series(dtype="string")
+        "diarization_log": pd.Series(dtype="string"),
+        "status": pd.Series(dtype="int64"),
+        "status_msg": pd.Series(dtype="string")
     })
 
     path_to_diariz_logs = Path(path_to_diariz_logs) if path_to_diariz_logs is not None else None
@@ -134,7 +136,8 @@ def veri_one_to_custom_diarization(
         speaker_with_max_score = ""
 
         for speach in speaches:
-            score = veri_model.score_two_speakers_samples(enroll_speach, speaches[speach])
+            score, status = veri_model.score_two_speakers_samples(enroll_speach, speaches[speach])
+            status_msg = veri_model.get_msg_of_status(status)
 
             if max_score < score:
                 max_score = score
@@ -149,6 +152,8 @@ def veri_one_to_custom_diarization(
             str(path_to_diariz_log)
             if path_to_diariz_log is not None
             else "",
+            status,
+            status_msg
         ]
 
     return scores
