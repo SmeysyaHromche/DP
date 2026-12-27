@@ -144,7 +144,7 @@ print("Start verification ...", end="\n\n")
 
 scores = veri_one_to_many(veri_test2_mixed, data, n, gpu)
 
-print("Verification was completed successfully", end="\n\n")
+print("\nVerification was completed successfully", end="\n\n")
 
 target = target / Path("veri_one_to_many.csv")
 scores.to_csv(target)
