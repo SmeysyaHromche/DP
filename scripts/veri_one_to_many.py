@@ -80,18 +80,17 @@ def veri_one_to_many(
         "score": pd.Series(dtype="float64"),
         "speaker_with_max_score": pd.Series(dtype="string"),
         "max_score": pd.Series(dtype="float64"),
-        "status": pd.Series(dtype="int64"),
-        "status_msg": pd.Series(dtype="string")
+        "target_status": pd.Series(dtype="int64"),
+        "target_status_msg": pd.Series(dtype="string"),
+        "max_score_status": pd.Series(dtype="int64"),
+        "max_score_speaker_status_msg": pd.Series(dtype="string")
+
     })
 
     max_id_iteration = len(df_source)
 
     for actual_id_iteration, (_, row) in enumerate(df_source.iterrows(), start=1):
-        print(
-            f"\r{actual_id_iteration}/{max_id_iteration}",
-            end="",
-            flush=True
-        )
+        print(f"\r{actual_id_iteration}/{max_id_iteration}", end="", flush=True)
         
         orig_score, enroll, target, mixed, diarization_log = row[["score", "enroll", "target", "mixed", "diarization_log"]]
         enroll = path_to_data / Path(enroll)
@@ -104,22 +103,35 @@ def veri_one_to_many(
         speaches = diarization_log["speakers"]
 
         target_speach_id = SpeakerSpeachId(target)
-
-        max_score = float("-inf")
+        
+        max_score = BaseLineModel.NEG_INF_SCORE
         speaker_with_max_score = ""
-        target_speaker_score = 0.0
+        target_speaker_score = BaseLineModel.ZERO_SCORE
 
-        for speach in speaches:
-            speach = path_to_data / Path(speach)
+        max_score_status = BaseLineModel.BASELINE_SPEAKER_NOT_FOUND
+        max_score_status_msg = model.get_msg_of_status(max_score_status)
+        target_speaker_status = BaseLineModel.BASELINE_SPEAKER_NOT_FOUND
+        target_speaker_status_msg = model.get_msg_of_status(target_speaker_status)
+
+        for speach_id in speaches:
+            speach_path = path_to_data / Path(speach_id)
             
-            score, status = model.score_two_speakers(enroll, speach)
+            score, status = model.score_two_speakers(enroll, speach_path)
             status_msg = model.get_msg_of_status(status)
 
-            if max_score < score:
+            if max_score < score and status == BaseLineModel.BASELINE_INFERENCE_OK:
                 max_score = score
-                speaker_with_max_score = speach
-            if target_speach_id.get() == SpeakerSpeachId(speach).get():
+                speaker_with_max_score = speach_id
+                max_score_status = status
+                max_score_status_msg = status_msg
+            if target_speach_id.get() == speach_id:
                 target_speaker_score = score
+                target_speaker_status = status
+                target_speaker_status_msg = status_msg
+
+        if max_score == BaseLineModel.NEG_INF_SCORE:
+            max_score = BaseLineModel.ZERO_SCORE
+
 
         scores.loc[len(scores)] = [
             str(enroll), 
@@ -129,8 +141,10 @@ def veri_one_to_many(
             target_speaker_score, 
             speaker_with_max_score, 
             max_score,
-            status,
-            status_msg
+            target_speaker_status,
+            target_speaker_status_msg,
+            max_score_status,
+            max_score_status_msg
         ]
 
     return scores

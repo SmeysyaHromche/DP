@@ -81,18 +81,16 @@ def veri_one_to_custom_diarization(
         "speaker_with_max_score": pd.Series(dtype="string"),
         "max_score": pd.Series(dtype="float64"),
         "diarization_log": pd.Series(dtype="string"),
-        "status": pd.Series(dtype="int64"),
-        "status_msg": pd.Series(dtype="string")
+        "target_status": pd.Series(dtype="int64"),
+        "target_status_msg": pd.Series(dtype="string"),
+        "max_score_status": pd.Series(dtype="int64"),
+        "max_score_speaker_status_msg": pd.Series(dtype="string")
     })
 
     max_id_iteration = len(df_source)
 
     for actual_id_iteration, (_, row) in enumerate(df_source.iterrows(), start=1):
-        print(
-            f"\r{actual_id_iteration}/{max_id_iteration}",
-            end="",
-            flush=True
-        )
+        print(f"\r{actual_id_iteration}/{max_id_iteration}", end="", flush=True)
         
         orig_score, enroll, target, mixed, path_to_diarization_log = row[["score", "enroll", "target", "mixed", "diarization_log"]]
         enroll = path_to_data / Path(enroll)
@@ -111,19 +109,31 @@ def veri_one_to_custom_diarization(
         cleaned_speach = audio_utilisator.clean_conversation_from_overleap(mixed_speach, diarization_log)
         speaches = audio_utilisator.split_conversation_by_speakers(cleaned_speach)
 
-        max_score = float("-inf")
+        max_score = BaseLineModel.NEG_INF_SCORE
         speaker_with_max_score = ""
-        target_speaker_score = 0.0
+        target_speaker_score = BaseLineModel.ZERO_SCORE
+
+        max_score_status = BaseLineModel.BASELINE_SPEAKER_NOT_FOUND
+        max_score_status_msg = model.get_msg_of_status(max_score_status)
+        target_speaker_status = BaseLineModel.BASELINE_SPEAKER_NOT_FOUND
+        target_speaker_status_msg = model.get_msg_of_status(target_speaker_status)
 
         for speach in speaches:
             score, status = model.score_two_speakers_samples(enroll_speach, speaches[speach])
             status_msg = model.get_msg_of_status(status)
 
-            if max_score < score:
+            if max_score < score and status == BaseLineModel.BASELINE_INFERENCE_OK:
                 max_score = score
                 speaker_with_max_score = speach
+                max_score_status = status
+                max_score_status_msg = status_msg
             if target_speach_id.get() == speach:
                 target_speaker_score = score
+                target_speaker_status = status
+                target_speaker_status_msg = status_msg
+
+        if max_score == BaseLineModel.NEG_INF_SCORE:
+            max_score = BaseLineModel.ZERO_SCORE
 
         scores.loc[len(scores)] = [
             str(enroll), 
@@ -134,8 +144,10 @@ def veri_one_to_custom_diarization(
             speaker_with_max_score, 
             max_score,
             str(path_to_diarization_log),
-            status,
-            status_msg
+            target_speaker_status,
+            target_speaker_status_msg,
+            max_score_status,
+            max_score_status_msg
         ]
 
     return scores

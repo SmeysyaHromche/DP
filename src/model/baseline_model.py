@@ -11,9 +11,11 @@ class BaseLineModel:
 
     BASELINE_INFERENCE_OK = 0
     BASELINE_AUDIO_IS_LESS_THEN_MIN_DURATION = 1
+    BASELINE_SPEAKER_NOT_FOUND = 2
 
     ZERO_SCORE = 0.0
     ONE_SCORE = 1.0
+    NEG_INF_SCORE = float("-inf")
 
     def __init__(self, model_label:str = DEFAULT_MODEL_LABEL, model_device:str = DEFAULT_MODEL_DEVICE):
         self.model = wespeaker.load_model(model_label)
@@ -51,5 +53,7 @@ class BaseLineModel:
             return "OK."
         elif status == BaseLineModel.BASELINE_AUDIO_IS_LESS_THEN_MIN_DURATION:
             return f"Audio duration is shorter than the minimum required duration of {BaseLineModel.MIN_AUDIO_DURATION} seconds."
+        elif status == BaseLineModel.BASELINE_SPEAKER_NOT_FOUND:
+            return f"Speaker not found."
         else:
             return f"Unknown status: {status}."

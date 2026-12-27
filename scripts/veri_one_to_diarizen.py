@@ -132,16 +132,24 @@ def veri_one_to_custom_diarization(
 
         speaches = audio_utilisator.split_conversation_by_speakers(cleaned_speach)
 
-        max_score = float("-inf")
+        max_score = BaseLineModel.NEG_INF_SCORE
         speaker_with_max_score = ""
+
+        max_score_status = BaseLineModel.BASELINE_SPEAKER_NOT_FOUND
+        max_score_status_msg = veri_model.get_msg_of_status(max_score_status)
 
         for speach in speaches:
             score, status = veri_model.score_two_speakers_samples(enroll_speach, speaches[speach])
             status_msg = veri_model.get_msg_of_status(status)
 
-            if max_score < score:
+            if max_score < score and status == BaseLineModel.BASELINE_INFERENCE_OK:
                 max_score = score
                 speaker_with_max_score = speach
+                max_score_status = status
+                max_score_status_msg = status_msg
+
+        if max_score == BaseLineModel.NEG_INF_SCORE:
+            max_score = BaseLineModel.ZERO_SCORE
 
         scores.loc[len(scores)] = [
             str(enroll),
@@ -152,8 +160,8 @@ def veri_one_to_custom_diarization(
             str(path_to_diariz_log)
             if path_to_diariz_log is not None
             else "",
-            status,
-            status_msg
+            max_score_status,
+            max_score_status_msg
         ]
 
     return scores
