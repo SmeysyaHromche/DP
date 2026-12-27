@@ -38,3 +38,16 @@ source .venv/bin/activate
 Do not delete the DiariZen directory after installation.
 If installation changes pinned dependencies, check them against the project's requirements.txt.
 Running both libraries together on CPU has not yet been verified.
+
+
+Load wespeak models:
+
+wget -c -O ~/.wespeaker/english/avg_model.pt \
+https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet221-LM/resolve/main/voxceleb_resnet221_LM.pt
+
+wget -O ~/.wespeaker/english/config.yaml \
+https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet221-LM/resolve/main/voxceleb_resnet221_LM.yaml
+
+
+Running
+Without cuda : CUDA_VISIBLE_DEVICES=-1 prefix
