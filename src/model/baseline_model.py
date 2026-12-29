@@ -20,6 +20,7 @@ class BaseLineModel:
     def __init__(self, model_label:str = DEFAULT_MODEL_LABEL, model_device:str = DEFAULT_MODEL_DEVICE):
         self.model = wespeaker.load_model(model_label)
         self.model.set_device(model_device)
+        self.device = torch.device(model_device)
 
     def score_two_speakers(self, path_to_audio_of_sp_a:str, path_to_audio_of_sp_b:str) -> tuple[float, int]:
         speaker_speach_a = AudioSamples.load(path_to_audio_of_sp_a)
@@ -34,10 +35,10 @@ class BaseLineModel:
         if not BaseLineModel.check_audio_duration(speaker_speach_a) or not BaseLineModel.check_audio_duration(speaker_speach_b):
             return self.ZERO_SCORE, self.BASELINE_AUDIO_IS_LESS_THEN_MIN_DURATION
         
-        pcm_a = torch.from_numpy(speaker_speach_a.data).float().unsqueeze(0)
+        pcm_a = torch.from_numpy(speaker_speach_a.data).float().unsqueeze(0).to(self.device)
         emb_a = self.model.extract_embedding_from_pcm(pcm_a, speaker_speach_a.sr)
 
-        pcm_b = torch.from_numpy(speaker_speach_b.data).float().unsqueeze(0)
+        pcm_b = torch.from_numpy(speaker_speach_b.data).float().unsqueeze(0).to(self.device)
         emb_b = self.model.extract_embedding_from_pcm(pcm_b, speaker_speach_b.sr)
 
         return F.cosine_similarity(emb_a, emb_b, dim=-1).item(), self.BASELINE_INFERENCE_OK
