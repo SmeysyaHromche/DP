@@ -1,16 +1,22 @@
 #!/bin/bash
 
 #PBS -N speaker_verification
-#PBS -l select=1:ncpus=4:mem=16gb:ngpus=1
-#PBS -l walltime=50:00:00
+#PBS -q gpu_long
+#PBS -l select=1:ncpus=4:mem=16gb:ngpus=1:scratch_local=10gb
+#PBS -l walltime=48:00:00
 #PBS -j oe
 
 set -e
 
-cd "$PBS_O_WORKDIR"
+cd /storage/brno2/home/xkukht01/projects/DP
 
 module load python/3.10.4-gcc-8.3.0-ovkjwzd
 source .venv/bin/activate
+
+export TMPDIR="$SCRATCHDIR"
+export WESPEAKER_HOME=/storage/brno2/home/xkukht01/models/wespeaker
+export HF_HOME=/storage/brno2/home/xkukht01/models/huggingface
+export TORCH_HOME=/storage/brno2/home/xkukht01/models/torch
 
 nvidia-smi
 
