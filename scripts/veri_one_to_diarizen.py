@@ -3,11 +3,18 @@ from src.data import AudioSamples, audio_utilisator
 from src.model import BaseLineModel, DiarizenModel
 
 import argparse
+import csv
 import json
 import pandas as pd
 
-def arg_parse() -> tuple[Path, Path, Path, Path | None, int | None, str | None]:
-    parser = argparse.ArgumentParser(description="File processing script")
+
+def arg_parse() -> tuple[
+    Path, Path, Path, Path | None,
+    int, int | None, str | None, int, bool
+]:
+    parser = argparse.ArgumentParser(
+        description="File processing script"
+    )
 
     parser.add_argument(
         "-f", "--source",
@@ -38,17 +45,37 @@ def arg_parse() -> tuple[Path, Path, Path, Path | None, int | None, str | None]:
     )
 
     parser.add_argument(
-        "-n",
+        "-s", "--start",
+        type=int,
+        default=0,
+        help="Starting row position in the source DataFrame"
+    )
+
+    parser.add_argument(
+        "-n", "--count",
         type=int,
         default=None,
-        help="Number of verification from the source file"
+        help="Number of rows to process"
     )
 
     parser.add_argument(
         "-g", "--gpu",
         type=str,
         default=None,
-        help="ID of GPU device"
+        help="PyTorch device, e.g. cuda:0"
+    )
+
+    parser.add_argument(
+        "-b", "--batch",
+        type=int,
+        default=100,
+        help="Number of results to write per batch"
+    )
+
+    parser.add_argument(
+        "-a", "--append",
+        action="store_true",
+        help="Append results to the existing CSV file"
     )
 
     args = parser.parse_args()
@@ -57,17 +84,30 @@ def arg_parse() -> tuple[Path, Path, Path, Path | None, int | None, str | None]:
     target = args.target
     data = args.data
     log = args.log
-    n = args.n
+    start = args.start
+    n = args.count
     gpu = args.gpu
+    batch_size = args.batch
+    append = args.append
 
     if not source.is_file():
         parser.error(f"Source file does not exist: {source}")
+
     if not data.is_dir():
         parser.error(f"Dataset directory does not exist: {data}")
 
+    if start < 0:
+        parser.error("Start position must be non-negative")
+
+    if n is not None and n < 0:
+        parser.error("Number of rows must be non-negative")
+
+    if batch_size <= 0:
+        parser.error("Batch size must be positive")
+
     target.mkdir(parents=True, exist_ok=True)
 
-    return source, target, data, log, n, gpu
+    return source, target, data, log, start, n, gpu, batch_size, append
 
 
 def get_score(
@@ -108,16 +148,32 @@ def get_score(
         "verify_status_msg": max_score_status_msg,
     }
 
-# TODO: orig indexesdef 
+
+# TODO: orig indexes
 def veri_one_to_custom_diarization(
     df_source: pd.DataFrame,
     path_to_data: Path,
+    path_to_output: Path,
     path_to_diariz_logs: Path | str | None,
+    start: int,
     n: int | None,
-    gpu: str | None
-) -> pd.DataFrame:
+    gpu: str | None,
+    batch_size: int = 100,
+    append: bool = False
+) -> None:
 
-    df_source = df_source if n is None else df_source.sample(n=n)
+    if batch_size <= 0:
+        raise ValueError("Batch size must be positive")
+
+    if not 0 <= start <= len(df_source):
+        raise ValueError(f"Invalid start position: {start}")
+
+    if n is not None and n < 0:
+        raise ValueError("Number of rows must be non-negative")
+
+    end = len(df_source) if n is None else min(start + n, len(df_source))
+
+    df_source = df_source.iloc[start:end]
 
     diarizen_model_device = gpu if gpu is not None else DiarizenModel.DEFAULT_MODEL_DEVICE
 
@@ -126,6 +182,21 @@ def veri_one_to_custom_diarization(
     diarizen_model = DiarizenModel(model_device=diarizen_model_device)
 
     veri_model = BaseLineModel(model_device=veri_model_device)
+
+    columns = [
+        "enroll",
+        "mixed",
+        "orig_score",
+        "speaker_with_max_score",
+        "max_score",
+        "successful_comparisons",
+        "failed_comparisons",
+        "diarization_log",
+        "diarizen_status",
+        "diarizen_status_msg",
+        "verify_status",
+        "verify_status_msg"
+    ]
 
     scores = []
 
@@ -136,129 +207,160 @@ def veri_one_to_custom_diarization(
 
     max_id_iteration = len(df_source)
 
-    for actual_id_iteration, (_, row) in enumerate(df_source.iterrows(), start=1):
-        print(f"\r{actual_id_iteration}/{max_id_iteration}", end="", flush=True)
+    file_mode = "a" if append else "w"
 
-        orig_score, enroll, mixed = row[["score", "enroll", "mixed"]]
+    write_header = not append or not path_to_output.exists() or path_to_output.stat().st_size == 0
 
-        enroll = path_to_data / Path(enroll)
-        mixed = Path(mixed)
+    if append and not write_header:
+        with path_to_output.open("r", encoding="utf-8", newline="") as file:
+            existing_columns = next(csv.reader(file), None)
 
-        max_score = BaseLineModel.NEG_INF_SCORE
-        speaker_with_max_score = ""
+        if existing_columns != columns:
+            raise ValueError("Existing CSV has incompatible columns")
 
-        max_score_status = BaseLineModel.BASELINE_SPEAKER_NOT_FOUND
-        max_score_status_msg = veri_model.get_msg_of_status(max_score_status)
+    print(f"Source range: [{start}, {end})")
+    print(f"Number of trials: {max_id_iteration}")
 
-        successful_comparisons = 0
-        failed_comparisons = 0
+    with path_to_output.open(file_mode, encoding="utf-8", newline="") as file:
 
-        path_to_diariz_log = None
+        writer = csv.DictWriter(file, fieldnames=columns)
 
-        try:
-            enroll_speach = AudioSamples.load(enroll)
-            mixed_speach = AudioSamples.load(mixed)
+        if write_header:
+            writer.writeheader()
+            file.flush()
 
-        except Exception as err:
-            diarizen_status = DiarizenModel.DIARIZEN_INFERENCE_NOT_PERFORMED
-            diarizen_status_msg = DiarizenModel.get_msg_of_status(diarizen_status)
+        for actual_id_iteration, (_, row) in enumerate(df_source.iterrows(), start=1):
+            print(f"\r{actual_id_iteration}/{max_id_iteration}", end="", flush=True)
 
-            max_score_status = BaseLineModel.BASELINE_AUDIO_LOADING_ERROR
-            max_score_status_msg = f"{type(err).__name__}: {err}"
+            orig_score, enroll, mixed = row[["score", "enroll", "mixed"]]
 
-        else:
-            diarization_log, diarizen_status = diarizen_model(mixed)
+            enroll = path_to_data / Path(enroll)
+            mixed = Path(mixed)
 
-            diarizen_status_msg = DiarizenModel.get_msg_of_status(diarizen_status)
+            max_score = BaseLineModel.NEG_INF_SCORE
+            speaker_with_max_score = ""
 
-            if diarizen_status == DiarizenModel.DIARIZEN_RUNTIME_FRAMEWORK_ERROR:
-                diarizen_status_msg = diarizen_model.error_msg
+            max_score_status = BaseLineModel.BASELINE_SPEAKER_NOT_FOUND
+            max_score_status_msg = veri_model.get_msg_of_status(max_score_status)
 
-            if diarizen_status == DiarizenModel.DIARIZEN_INFERENCE_OK:
+            successful_comparisons = 0
+            failed_comparisons = 0
 
-                if path_to_diariz_logs is not None:
-                    path_to_diariz_log = (path_to_diariz_logs / mixed.with_suffix(".json").name)
+            path_to_diariz_log = None
 
-                    with path_to_diariz_log.open("w", encoding="utf-8") as f:
-                        json.dump(diarization_log, f, indent=4, ensure_ascii=False)
+            try:
+                enroll_speach = AudioSamples.load(enroll)
+                mixed_speach = AudioSamples.load(mixed)
 
-                speaches = audio_utilisator.split_conversation_by_speakers(mixed_speach, diarization_log)
+            except Exception as err:
+                diarizen_status = DiarizenModel.DIARIZEN_INFERENCE_NOT_PERFORMED
 
-                for speach in speaches:
-                    score, status = veri_model.score_two_speakers_samples(enroll_speach, speaches[speach])
+                diarizen_status_msg = DiarizenModel.get_msg_of_status(diarizen_status)
 
-                    status_msg = veri_model.get_msg_of_status(status)
+                max_score_status = BaseLineModel.BASELINE_AUDIO_LOADING_ERROR
+                max_score_status_msg = f"{type(err).__name__}: {err}"
 
-                    if status == BaseLineModel.BASELINE_RUNTIME_FRAMEWORK_ERROR:
-                        status_msg = veri_model.error_msg
+            else:
+                diarization_log, diarizen_status = diarizen_model(mixed)
 
-                    if status == BaseLineModel.BASELINE_INFERENCE_OK:
-                        successful_comparisons += 1
+                diarizen_status_msg = DiarizenModel.get_msg_of_status(diarizen_status)
 
-                        if max_score < score:
-                            max_score = score
-                            speaker_with_max_score = speach
-                            max_score_status = status
-                            max_score_status_msg = status_msg
+                if diarizen_status == DiarizenModel.DIARIZEN_RUNTIME_FRAMEWORK_ERROR:
+                    diarizen_status_msg = diarizen_model.error_msg
 
-                    else:
-                        failed_comparisons += 1
+                if diarizen_status == DiarizenModel.DIARIZEN_INFERENCE_OK:
 
-                        if successful_comparisons == 0 and failed_comparisons == 1:
-                            max_score_status = status
-                            max_score_status_msg = status_msg
+                    if path_to_diariz_logs is not None:
+                        path_to_diariz_log = path_to_diariz_logs / mixed.with_suffix(".json").name
 
-        scores.append(
-            get_score(
-                enroll,
-                mixed,
-                orig_score,
-                speaker_with_max_score,
-                max_score,
-                successful_comparisons,
-                failed_comparisons,
-                path_to_diariz_log,
-                diarizen_status,
-                diarizen_status_msg,
-                max_score_status,
-                max_score_status_msg,
+                        with path_to_diariz_log.open("w", encoding="utf-8") as log_file:
+                            json.dump(
+                                diarization_log,
+                                log_file,
+                                indent=4,
+                                ensure_ascii=False
+                            )
+
+                    speaches = audio_utilisator.split_conversation_by_speakers(mixed_speach, diarization_log)
+
+                    for speach in speaches:
+
+                        score, status = veri_model.score_two_speakers_samples(enroll_speach, speaches[speach])
+
+                        status_msg = veri_model.get_msg_of_status(status)
+
+                        if status == BaseLineModel.BASELINE_RUNTIME_FRAMEWORK_ERROR:
+                            status_msg = veri_model.error_msg
+
+                        if status == BaseLineModel.BASELINE_INFERENCE_OK:
+                            successful_comparisons += 1
+
+                            if max_score < score:
+                                max_score = score
+                                speaker_with_max_score = speach
+                                max_score_status = status
+                                max_score_status_msg = status_msg
+
+                        else:
+                            failed_comparisons += 1
+
+                            if successful_comparisons == 0 and failed_comparisons == 1:
+                                max_score_status = status
+                                max_score_status_msg = status_msg
+
+            scores.append(
+                get_score(
+                    enroll,
+                    mixed,
+                    orig_score,
+                    speaker_with_max_score,
+                    max_score,
+                    successful_comparisons,
+                    failed_comparisons,
+                    path_to_diariz_log,
+                    diarizen_status,
+                    diarizen_status_msg,
+                    max_score_status,
+                    max_score_status_msg,
+                )
             )
-        )
 
-    df = pd.DataFrame(
-        scores,
-        columns=[
-            "enroll",
-            "mixed",
-            "orig_score",
-            "speaker_with_max_score",
-            "max_score",
-            "successful_comparisons",
-            "failed_comparisons",
-            "diarization_log",
-            "diarizen_status",
-            "diarizen_status_msg",
-            "verify_status",
-            "verify_status_msg"
-        ]
-    )
-    return df
+            if len(scores) >= batch_size:
+                writer.writerows(scores)
+                file.flush()
+                scores.clear()
+
+        if scores:
+            writer.writerows(scores)
+            file.flush()
+            scores.clear()
+
 
 def main():
-    source, target, data, log, n, gpu = arg_parse()
+    source, target, data, log, start, n, gpu, batch_size, append = arg_parse()
 
     veri_test2_mixed = audio_utilisator.read_mixed_csv(source)
 
+    path_to_output = target / "veri_one_to_diarizen.csv"
+
     print("Start verification ...", end="\n\n")
 
-
-    scores = veri_one_to_custom_diarization(veri_test2_mixed, data, log, n, gpu)
+    veri_one_to_custom_diarization(
+        df_source=veri_test2_mixed,
+        path_to_data=data,
+        path_to_output=path_to_output,
+        path_to_diariz_logs=log,
+        start=start,
+        n=n,
+        gpu=gpu,
+        batch_size=batch_size,
+        append=append
+    )
 
     print("\nVerification was completed successfully", end="\n\n")
 
-    target = target / Path("veri_one_to_diarizen.csv")
-    scores.to_csv(target)
-    print(f"Output log: {str(target)}", end="\n\n")
+    print(f"Output log: {path_to_output}", end="\n\n")
+
 
 if __name__ == "__main__":
     main()
