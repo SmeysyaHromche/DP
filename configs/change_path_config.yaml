@@ -1,0 +1,6 @@
+file: "file.csv"
+
+cols:
+  mixing:
+    old_subpath: "/home/xkukht01/dp_data/mixing"
+    new_subpath: "/home/dp_data/mixing"
