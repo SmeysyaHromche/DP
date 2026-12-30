@@ -6,7 +6,7 @@ import argparse
 import pandas as pd
 import json
 
-def arg_parse() -> tuple[Path, Path, Path, int, str]:
+def arg_parse() -> tuple[Path, Path, Path, int | None, str | None]:
     parser = argparse.ArgumentParser(description="File processing script")
 
     parser.add_argument(
@@ -54,6 +54,8 @@ def arg_parse() -> tuple[Path, Path, Path, int, str]:
 
     if not source.is_file():
         parser.error(f"Source file does not exist: {source}")
+    if not data.is_dir():
+        parser.error(f"Dataset directory does not exist: {data}")
 
     target.mkdir(parents=True, exist_ok=True)
 
@@ -61,53 +63,33 @@ def arg_parse() -> tuple[Path, Path, Path, int, str]:
 
 # TODO: orig indexes
 def veri_one_to_custom_diarization(
-    df_source: pd.DataFrame, 
-    path_to_data:Path, 
-    n:int|None,
-    gpu:str|None
+    df_source: pd.DataFrame,
+    path_to_data: Path,
+    n: int | None,
+    gpu: str | None
 ) -> pd.DataFrame:
+
     df_source = df_source if n is None else df_source.sample(n=n)
 
     device = gpu if gpu is not None else BaseLineModel.DEFAULT_MODEL_DEVICE
 
     model = BaseLineModel(model_device=device)
-    
-    scores = pd.DataFrame({
-        "enroll": pd.Series(dtype="string"),
-        "target": pd.Series(dtype="string"),
-        "mixed": pd.Series(dtype="string"),
-        "orig_score": pd.Series(dtype="float64"),
-        "score": pd.Series(dtype="float64"),
-        "speaker_with_max_score": pd.Series(dtype="string"),
-        "max_score": pd.Series(dtype="float64"),
-        "diarization_log": pd.Series(dtype="string"),
-        "target_status": pd.Series(dtype="int64"),
-        "target_status_msg": pd.Series(dtype="string"),
-        "max_score_status": pd.Series(dtype="int64"),
-        "max_score_speaker_status_msg": pd.Series(dtype="string")
-    })
+
+    scores = []
 
     max_id_iteration = len(df_source)
 
     for actual_id_iteration, (_, row) in enumerate(df_source.iterrows(), start=1):
         print(f"\r{actual_id_iteration}/{max_id_iteration}", end="", flush=True)
-        
+
         orig_score, enroll, target, mixed, path_to_diarization_log = row[["score", "enroll", "target", "mixed", "diarization_log"]]
+
         enroll = path_to_data / Path(enroll)
         target = path_to_data / Path(target)
         mixed = Path(mixed)
         path_to_diarization_log = Path(path_to_diarization_log)
 
-        enroll_speach = AudioSamples.load(enroll)
-
-        mixed_speach = AudioSamples.load(mixed)
-
-        with open(path_to_diarization_log, "r", encoding="utf-8") as f:
-            diarization_log = json.load(f)
         target_speach_id = SpeakerSpeachId(target)
-
-        cleaned_speach = audio_utilisator.clean_conversation_from_overleap(mixed_speach, diarization_log)
-        speaches = audio_utilisator.split_conversation_by_speakers(cleaned_speach)
 
         max_score = BaseLineModel.NEG_INF_SCORE
         speaker_with_max_score = ""
@@ -115,54 +97,127 @@ def veri_one_to_custom_diarization(
 
         max_score_status = BaseLineModel.BASELINE_SPEAKER_NOT_FOUND
         max_score_status_msg = model.get_msg_of_status(max_score_status)
+
         target_speaker_status = BaseLineModel.BASELINE_SPEAKER_NOT_FOUND
         target_speaker_status_msg = model.get_msg_of_status(target_speaker_status)
 
-        for speach in speaches:
-            score, status = model.score_two_speakers_samples(enroll_speach, speaches[speach])
-            status_msg = model.get_msg_of_status(status)
+        successful_comparisons = 0
+        failed_comparisons = 0
 
-            if max_score < score and status == BaseLineModel.BASELINE_INFERENCE_OK:
-                max_score = score
-                speaker_with_max_score = speach
-                max_score_status = status
-                max_score_status_msg = status_msg
-            if target_speach_id.get() == speach:
-                target_speaker_score = score
-                target_speaker_status = status
-                target_speaker_status_msg = status_msg
+        loading_error_status = BaseLineModel.BASELINE_AUDIO_LOADING_ERROR
+
+        try:
+            enroll_speach = AudioSamples.load(enroll)
+            mixed_speach = AudioSamples.load(mixed)
+
+            loading_error_status = (BaseLineModel.BASELINE_DIARIZATION_LOG_LOADING_ERROR)
+
+            with open(path_to_diarization_log, "r", encoding="utf-8") as f:
+                diarization_log = json.load(f)
+
+            if not isinstance(diarization_log, dict):
+                raise ValueError("Invalid diarization log format")
+
+            if not isinstance(diarization_log.get("diarization"), list):
+                raise ValueError("Invalid diarization segments format")
+
+        except Exception as err:
+            status_msg = f"{type(err).__name__}: {err}"
+
+            max_score_status = loading_error_status
+            max_score_status_msg = status_msg
+
+            target_speaker_status = loading_error_status
+            target_speaker_status_msg = status_msg
+
+        else:
+            speaches = audio_utilisator.split_conversation_by_speakers(mixed_speach, diarization_log)
+
+            for speach in speaches:
+                score, status = model.score_two_speakers_samples(enroll_speach, speaches[speach])
+
+                status_msg = model.get_msg_of_status(status)
+
+                if status == BaseLineModel.BASELINE_RUNTIME_FRAMEWORK_ERROR:
+                    status_msg = model.error_msg
+
+                if status == BaseLineModel.BASELINE_INFERENCE_OK:
+                    successful_comparisons += 1
+
+                    if max_score < score:
+                        max_score = score
+                        speaker_with_max_score = speach
+                        max_score_status = status
+                        max_score_status_msg = status_msg
+
+                else:
+                    failed_comparisons += 1
+
+                    if successful_comparisons == 0 and failed_comparisons == 1:
+                        max_score_status = status
+                        max_score_status_msg = status_msg
+
+                if target_speach_id.get() == speach:
+                    target_speaker_score = score
+                    target_speaker_status = status
+                    target_speaker_status_msg = status_msg
 
         if max_score == BaseLineModel.NEG_INF_SCORE:
             max_score = BaseLineModel.ZERO_SCORE
 
-        scores.loc[len(scores)] = [
-            str(enroll), 
-            str(target),
-            str(mixed), 
-            orig_score, 
-            target_speaker_score, 
-            speaker_with_max_score, 
-            max_score,
-            str(path_to_diarization_log),
-            target_speaker_status,
-            target_speaker_status_msg,
-            max_score_status,
-            max_score_status_msg
+        scores.append({
+            "enroll": str(enroll),
+            "target": str(target),
+            "mixed": str(mixed),
+            "orig_score": orig_score,
+            "score": target_speaker_score,
+            "speaker_with_max_score": speaker_with_max_score,
+            "max_score": max_score,
+            "successful_comparisons": successful_comparisons,
+            "failed_comparisons": failed_comparisons,
+            "diarization_log": str(path_to_diarization_log),
+            "target_status": target_speaker_status,
+            "target_status_msg": target_speaker_status_msg,
+            "max_score_status": max_score_status,
+            "max_score_speaker_status_msg": max_score_status_msg
+        })
+
+    df = pd.DataFrame(
+        scores,
+        columns=[
+            "enroll",
+            "target",
+            "mixed",
+            "orig_score",
+            "score",
+            "speaker_with_max_score",
+            "max_score",
+            "successful_comparisons",
+            "failed_comparisons",
+            "diarization_log",
+            "target_status",
+            "target_status_msg",
+            "max_score_status",
+            "max_score_speaker_status_msg"
         ]
+    )
 
-    return scores
+    return df
 
-source, target, data, n, gpu = arg_parse()
+def main():
+    source, target, data, n, gpu = arg_parse()
 
-veri_test2_mixed = audio_utilisator.read_mixed_csv(source)
+    veri_test2_mixed = audio_utilisator.read_mixed_csv(source)
 
-print("Start verification ...", end="\n\n")
+    print("Start verification ...", end="\n\n")
 
+    scores = veri_one_to_custom_diarization(veri_test2_mixed, data, n, gpu)
 
-scores = veri_one_to_custom_diarization(veri_test2_mixed, data, n, gpu)
+    print("\nVerification was completed successfully", end="\n\n")
 
-print("\nVerification was completed successfully", end="\n\n")
+    target = target / Path("veri_one_to_custom_diarization.csv")
+    scores.to_csv(target)
+    print(f"Output log: {str(target)}", end="\n\n")
 
-target = target / Path("veri_one_to_custom_diarization.csv")
-scores.to_csv(target)
-print(f"Output log: {str(target)}", end="\n\n")
+if __name__ == "__main__":
+    main()
