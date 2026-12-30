@@ -2,7 +2,7 @@
 
 #PBS -N speaker_verification
 #PBS -l select=1:ncpus=4:mem=16gb:ngpus=1
-#PBS -l walltime=12:00:00
+#PBS -l walltime=50:00:00
 #PBS -j oe
 
 set -e
