@@ -1,8 +1,8 @@
 #!/bin/bash
 
 #PBS -N speaker_verification
-#PBS -q gpu_long
-#PBS -l select=1:ncpus=4:mem=16gb:ngpus=1:scratch_local=10gb
+#PBS -q gpu
+#PBS -l select=1:ncpus=4:mem=48gb:ngpus=1:scratch_local=10gb
 #PBS -l walltime=48:00:00
 #PBS -j oe
 

@@ -51,3 +51,6 @@ https://huggingface.co/Wespeaker/wespeaker-voxceleb-resnet221-LM/resolve/main/vo
 
 Running
 Without cuda : CUDA_VISIBLE_DEVICES=-1 prefix
+
+Running Metacentrum:
+qsub m_job.sh
